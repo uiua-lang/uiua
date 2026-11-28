@@ -494,7 +494,11 @@ impl VirtualEnv {
                     let [sig] = get_args(args)?;
                     self.handle_sig(sig);
                 }
-                FoldWhile => {
+                &FoldSub(n) => {
+                    let [sig] = get_args(args)?;
+                    self.handle_args_outputs(sig.args(), if n == 0 { sig.outputs() } else { n });
+                }
+                FoldWhile(_n) => {
                     let [f, g] = get_args(args)?;
                     let (comp_sig, _) = fold_while_counts(f, g);
                     self.handle_sig(comp_sig);

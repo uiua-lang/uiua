@@ -377,12 +377,18 @@ impl Compiler {
                 self.experimental_error_it(&modifier.span, || {
                     format!("{} function pack", Primitive::Fold.format())
                 });
+                let n = subscript
+                    .and_then(|sub| {
+                        self.subscript_int_only(&sub, &Primitive::Fold)
+                            .map(|i| self.positive_subscript(i, Primitive::Fold, &sub.span))
+                    })
+                    .unwrap_or(0);
                 let mut args = pack.lexical_order().cloned().map(|w| w.map(Word::Func));
                 let f = self.word_sig(args.next().unwrap())?;
                 let g = self.word_sig(args.next().unwrap())?;
                 let args = eco_vec![f, g];
                 let span = self.add_span(modifier.span.clone());
-                Ok(Node::ImplMod(ImplPrimitive::FoldWhile, args, span))
+                Ok(Node::ImplMod(ImplPrimitive::FoldWhile(n), args, span))
             }
             m if m.subscript_margs(subscript.as_ref().map(|s| &s.value)) >= 2 => {
                 let new = Modified {
@@ -1692,6 +1698,10 @@ impl Compiler {
             }
             Fold => {
                 let (sn, _) = self.monadic_modifier_op(modified)?;
+                let n = subscript.and_then(|sub| {
+                    self.subscript_int_only(&sub, &Primitive::Fold)
+                        .map(|i| self.positive_subscript(i, Primitive::Fold, &sub.span))
+                });
                 if sn.sig.args() < sn.sig.outputs() {
                     self.experimental_error(&modified.modifier.span, || {
                         format!(
@@ -1702,7 +1712,11 @@ impl Compiler {
                     });
                 }
                 let span = self.add_span(modified.modifier.span.clone());
-                Node::Mod(Fold, eco_vec![sn], span)
+                if let Some(n) = n {
+                    Node::ImplMod(ImplPrimitive::FoldSub(n), eco_vec![sn], span)
+                } else {
+                    Node::Mod(Fold, eco_vec![sn], span)
+                }
             }
             prim @ (Spawn | Pool) => {
                 let recurses_before = self

@@ -1203,22 +1203,19 @@ where
 struct FoldState<T> {
     arrays: Vec<Result<T, Value>>,
     acc_count: usize,
-    excess_count: usize,
     row_count: usize,
 }
 
 fn prepare_fold(
     sig: Signature,
+    autoacc_count: &mut usize,
     env: &mut Uiua,
 ) -> UiuaResult<FoldState<impl Iterator<Item = Value> + 'static>> {
-    let (iterable_count, acc_count, excess_count) = if sig.args() > sig.outputs() {
-        (sig.args() - sig.outputs(), sig.outputs(), 0)
-    } else {
-        let iter = sig.args().min(1);
-        let acc = sig.args().saturating_sub(iter);
-        let collect = sig.outputs() - acc;
-        (iter, acc, collect)
-    };
+    if sig.args() == sig.outputs() && *autoacc_count == 0 {
+        *autoacc_count = 1;
+    }
+    let acc_count = sig.outputs().saturating_sub(*autoacc_count);
+    let iterable_count = sig.args().saturating_sub(acc_count);
     let mut arrays = Vec::with_capacity(iterable_count);
     for i in 0..iterable_count {
         let mut val = env.pop(("iterated array ", i + 1))?;
@@ -1260,21 +1257,20 @@ fn prepare_fold(
     Ok(FoldState {
         arrays,
         acc_count,
-        excess_count,
         row_count,
     })
 }
 
-pub fn fold(ops: Ops, env: &mut Uiua) -> UiuaResult {
+pub fn fold(ops: Ops, mut autoacc_count: usize, env: &mut Uiua) -> UiuaResult {
     crate::profile_function!();
     let [f] = get_ops(ops, env)?;
     let FoldState {
         mut arrays,
-        excess_count,
         acc_count,
         row_count,
-    } = prepare_fold(f.sig, env)?;
-    let mut excess_rows = vec![Vec::new(); excess_count];
+    } = prepare_fold(f.sig, &mut autoacc_count, env)?;
+    // dbg!(row_count, acc_count, autoacc_count);
+    let mut autoacc_rows = vec![Vec::new(); autoacc_count];
     for _ in 0..row_count {
         for array in arrays.iter_mut().rev() {
             env.push(match array {
@@ -1283,21 +1279,21 @@ pub fn fold(ops: Ops, env: &mut Uiua) -> UiuaResult {
             });
         }
         env.exec(f.clone())?;
-        if excess_count > 0 {
+        if autoacc_count > 0 {
             for (i, row) in env
-                .remove_n(excess_count, acc_count + excess_count)?
+                .remove_n(autoacc_count, acc_count + autoacc_count)?
                 .enumerate()
             {
-                excess_rows[i].push(row);
+                autoacc_rows[i].push(row);
             }
         }
     }
     // Remove preserved/excess values
-    if excess_count > 0 {
+    if autoacc_count > 0 {
         _ = env.remove_n(acc_count, acc_count)?;
     }
     // Collect excess values
-    for rows in excess_rows.into_iter().rev() {
+    for rows in autoacc_rows.into_iter().rev() {
         let new_val = env.rows_to_value(rows)?;
         env.push(new_val);
     }
@@ -1312,7 +1308,7 @@ pub(crate) fn fold_while_counts(f: Signature, g: Signature) -> (Signature, usize
     (comp_sig, copy_count)
 }
 
-pub fn fold_while(ops: Ops, env: &mut Uiua) -> UiuaResult {
+pub fn fold_while(ops: Ops, mut autoacc_count: usize, env: &mut Uiua) -> UiuaResult {
     crate::profile_function!();
     let [f, g] = get_ops(ops, env)?;
 
@@ -1320,17 +1316,16 @@ pub fn fold_while(ops: Ops, env: &mut Uiua) -> UiuaResult {
     // dbg!(comp_sig);
     let FoldState {
         mut arrays,
-        excess_count,
         acc_count,
         row_count,
-    } = prepare_fold(comp_sig, env)?;
+    } = prepare_fold(comp_sig, &mut autoacc_count, env)?;
     let iterated_count = comp_sig.args() - acc_count;
-    let mut excess_rows = vec![Vec::new(); excess_count];
+    let mut autoacc_rows = vec![Vec::new(); autoacc_count];
     let mut copies = Vec::with_capacity(copy_count);
     let mut g_args = Vec::with_capacity(g.sig.args());
     // dbg!(
     //     copy_count,
-    //     excess_count,
+    //     autoacc_count,
     //     iterated_count,
     //     acc_count,
     //     row_count
@@ -1380,12 +1375,12 @@ pub fn fold_while(ops: Ops, env: &mut Uiua) -> UiuaResult {
         // println!("stack before body: {:?}", env.stack());
         env.exec(f.clone())?;
         // println!("stack after body: {:?}", env.stack());
-        if excess_count > 0 {
+        if autoacc_count > 0 {
             for (i, row) in env
-                .remove_n(excess_count, acc_count + excess_count)?
+                .remove_n(autoacc_count, acc_count + autoacc_count)?
                 .enumerate()
             {
-                excess_rows[i].push(row);
+                autoacc_rows[i].push(row);
             }
         }
     }
@@ -1395,11 +1390,11 @@ pub fn fold_while(ops: Ops, env: &mut Uiua) -> UiuaResult {
         env.pop_n(f.sig.args().saturating_sub(f.sig.outputs() + copy_count))?;
     }
     // Remove preserved/excess values
-    if excess_count > 0 {
+    if autoacc_count > 0 {
         _ = env.remove_n(acc_count, acc_count)?;
     }
     // Collect excess values
-    for rows in excess_rows.into_iter().rev() {
+    for rows in autoacc_rows.into_iter().rev() {
         let new_val = env.rows_to_value(rows)?;
         env.push(new_val);
     }

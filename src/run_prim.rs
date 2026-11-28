@@ -381,7 +381,7 @@ pub fn run_prim_mod(prim: &Primitive, mut ops: Ops, env: &mut Uiua) -> UiuaResul
         // Looping
         Primitive::Reduce => reduce::reduce(ops, 0, env)?,
         Primitive::Scan => reduce::scan(ops, env)?,
-        Primitive::Fold => reduce::fold(ops, env)?,
+        Primitive::Fold => reduce::fold(ops, 0, env)?,
         Primitive::Each => zip::each(ops, env)?,
         Primitive::Rows => {
             let [f] = get_ops(ops, env)?;
@@ -1514,7 +1514,8 @@ impl ImplPrimitive {
                 path::path_pop(neighbors, is_goal, None, env)?;
             }
             &ImplPrimitive::ReduceDepth(depth) => reduce::reduce(ops, depth, env)?,
-            ImplPrimitive::FoldWhile => reduce::fold_while(ops, env)?,
+            &ImplPrimitive::FoldSub(n) => reduce::fold(ops, n, env)?,
+            &ImplPrimitive::FoldWhile(n) => reduce::fold_while(ops, n, env)?,
             ImplPrimitive::RepeatWithInverse => loops::repeat(ops, true, false, env)?,
             ImplPrimitive::RepeatCountConvergence => loops::repeat(ops, false, true, env)?,
             ImplPrimitive::UnScan => reduce::unscan(ops, env)?,

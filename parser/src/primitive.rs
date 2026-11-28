@@ -275,7 +275,8 @@ impl Primitive {
         Some(match self {
             (Slf | Backward | On | By | With | Off | Both)
             | (Rows | Each | Inventory | Table)
-            | (Repeat | Tuples | Stencil) => 1,
+            | (Repeat | Tuples | Stencil)
+            | Fold => 1,
             Bracket | Under | Fill => 2,
             Reach if sub.side.is_some() => 2,
             Reach => 1,

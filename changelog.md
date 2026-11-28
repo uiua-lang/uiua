@@ -9,7 +9,7 @@ This version is not yet released. If you are reading this on the website, then t
 - Change a few glyphs:
   - Change [`stencil ◫`](https://uiua.org/docs/stencil)'s glyph from `⧈` to `◫`. It looks more like a window.
   - Change [`mask ⚇`](https://uiua.org/docs/mask)'s glyph from `⦷` to `⚇`. It looks less related to [`partition ⊜`](https://uiua.org/docs/partition) and more like a mask.
-  - Change [`indexin ⨴`](https://uiua.org/docs/indexin)'s glyphs from `⊗` to `⨴`. It looks more related to [`memberof ∊`](https://uiua.org/docs/memberof) and less related to other circle glyphs.
+  - Change [`indexin ⋉`](https://uiua.org/docs/indexin)'s glyph from `⊗` to `⋉`. It looks more related to [`select ⊏`](https://uiua.org/docs/select) and less related to other circle glyphs.
   - These changes are all backward compatible and will be automatically updated by the formatter.
 - Add [`un °`](https://uiua.org/docs/un)[`validate ⊨`](https://uiua.org/docs/validate) for getting the type spec of an array
 - Add [`reduce /`](https://uiua.org/docs/reduce) function packs, which reduce along multiple axes with different functions
@@ -91,8 +91,8 @@ This version is not yet released. If you are reading this on the website, then t
 - Add experimental [Type Checking](https://uiua.org/docs/experimental#type-checking)
 - Add experimental [`validate ⊨`](https://uiua.org/docs/validate) function to help with type checking
 - Add experimental [`pattern ⍡`](https://uiua.org/docs/pattern) modifier, which makes big pattern match lists easier to debug and maintain
-- Remove the previously deprecated `indexof ⨴` function
-  - As planned, [`indexin ⨴`](https://uiua.org/docs/indexin)'s glyph has been changed, and the old one will format to `⨴`.
+- Remove the previously deprecated `indexof ⋉` function
+  - As planned, [`indexin ⋉`](https://uiua.org/docs/indexin)'s glyph has been changed, and the old one will format to `⋉`.
 - Remove experimental `&b` (breakpoint)
   - It was half-baked and poorly implemented
 - Remove old version of [`reach ∪`](https://uiua.org/docs/reach) that used the `𝄐` glyph
@@ -255,10 +255,10 @@ This version is not yet released. If you are reading this on the website, then t
 - Stabilize [`occurrences ⧆`](https://uiua.org/docs/occurrences)
 - Add experimental sided subscripts for [`backward ˜`](https://uiua.org/docs/backward)
 - Add numeric subscripts for [`occurrences ⧆`](https://uiua.org/docs/occurrences)
-- Add [`indexin ⨴`](https://uiua.org/docs/indexin) function, which is a flipped version of `indexof ⊗`
+- Add [`indexin ⋉`](https://uiua.org/docs/indexin) function, which is a flipped version of `indexof ⊗`
   - This makes its calling convention match [`memberof ∊`](https://uiua.org/docs/memberof)
   - It also matches the argument order of the more common case
-  - [`indexof ⨴`](https://uiua.org/docs/indexof) has been deprecated
+  - `indexof ⊗` has been deprecated
   - The formatter will automatically convert existing code
 - Deprecate experimental [`progressive indexof ⊘`](https://uiua.org/docs/progressiveindexof) in favor of [`occurrences ⧆`](https://uiua.org/docs/occurrences)
 - Add the [`exponential ₑ`](https://uiua.org/docs/exponential) function, which computes the exponential function

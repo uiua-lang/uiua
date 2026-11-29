@@ -1760,37 +1760,35 @@ impl Compiler {
     ///
     /// Returns [`None`] if the reference is to a constant
     fn ref_bind(&self, r: &Ref) -> UiuaResult<Option<(Vec<Bind>, Bind)>> {
-        self.ref_bind_impl(r, LookupPreference::Function)
+        self.ref_bind_impl(&r.path, &r.name, LookupPreference::Function)
     }
     fn ref_bind_impl(
         &self,
-        r: &Ref,
+        path: &[RefComponent],
+        name: &Sp<Ident>,
         pref: LookupPreference,
     ) -> UiuaResult<Option<(Vec<Bind>, Bind)>> {
-        if let Some((names, path_binds)) = self.ref_path(&r.path)? {
-            if let Some(bind) = names.get(&r.name.value, pref, &self.asm) {
+        if let Some((names, path_binds)) = self.ref_path(path)? {
+            if let Some(bind) = names.get(&name.value, pref, &self.asm) {
                 if bind.public {
                     Ok(Some((path_binds, bind)))
                 } else {
-                    Err(self.error(
-                        r.name.span.clone(),
-                        format!("`{}` is private", r.name.value),
-                    ))
+                    Err(self.error(name.span.clone(), format!("`{}` is private", name.value)))
                 }
             } else {
                 Err(self.error(
-                    r.name.span.clone(),
-                    format!("Item `{}` not found", r.name.value),
+                    name.span.clone(),
+                    format!("Item `{}` not found", name.value),
                 ))
             }
-        } else if let Some(bind) = self.find_name_impl(&r.name.value, &r.name.span, pref, false) {
+        } else if let Some(bind) = self.find_name_impl(&name.value, &name.span, pref, false) {
             Ok(Some((Vec::new(), bind)))
-        } else if r.path.is_empty() && CONSTANTS.iter().any(|def| def.name == r.name.value) {
+        } else if path.is_empty() && CONSTANTS.iter().any(|def| def.name == name.value) {
             Ok(None)
         } else {
             Err(self.error(
-                r.name.span.clone(),
-                format!("Unknown identifier `{}`", r.name.value),
+                name.span.clone(),
+                format!("Unknown identifier `{}`", name.value),
             ))
         }
     }
@@ -1799,9 +1797,6 @@ impl Compiler {
     }
     fn find_name_function(&self, name: &str, span: &CodeSpan) -> Option<Bind> {
         self.find_name_impl(name, span, LookupPreference::Function, false)
-    }
-    fn find_name_macro(&self, name: &str, span: &CodeSpan) -> Option<Bind> {
-        self.find_name_impl(name, span, LookupPreference::Macro, false)
     }
     #[allow(dead_code)]
     fn find_name_callable(&self, name: &str, span: &CodeSpan) -> Option<Bind> {
@@ -1868,6 +1863,7 @@ impl Compiler {
         }
         None
     }
+    /// Lookup bindings for all components of a reference path
     fn ref_path(&self, path: &[RefComponent]) -> UiuaResult<Option<(&ScopedBindings, Vec<Bind>)>> {
         let Some(first) = path.first() else {
             return Ok(None);
@@ -1984,6 +1980,14 @@ impl Compiler {
         if r.path.is_empty() {
             self.ident(r.name.value, r.name.span)
         } else {
+            if let Ok(Some((names, _))) = self.ref_path(&r.path)
+                && names
+                    .get(&r.name.value, LookupPreference::Function, &self.asm)
+                    .is_none()
+                && let Some(node) = self.subscripted_ref(&r.path, &r.name)
+            {
+                return node;
+            }
             match self.ref_bind(&r) {
                 Ok(Some((path_binds, bind))) => {
                     self.validate_bind(&r.name.value, bind, &r.name.span);
@@ -2110,37 +2114,8 @@ impl Compiler {
                     Value::default()
                 });
             Node::Push(value, self.add_span(span))
-        } else if let Some(i) = ident
-            .find('₋')
-            .or_else(|| ident.find(SUBSCRIPT_DIGITS))
-            .or_else(|| ident.find(OTHER_SUBSCRIPT_NUMBERS))
-            .filter(|&i| !ident[i..].contains(['⌞', '⌟']))
-        {
-            // Name has a subscript
-            let n = match &ident[i..] {
-                "ᵢ" => SubscriptNumber::I,
-                "₋ᵢ" => SubscriptNumber::NegI,
-                "ᵣ" => SubscriptNumber::R,
-                "₋ᵣ" => SubscriptNumber::NegR,
-                "₋" => {
-                    self.add_error(span.clone(), "Subscript is incomplete");
-                    SubscriptNumber::Int(0)
-                }
-                suffix => {
-                    let mut n = 0i32;
-                    for c in (suffix.chars()).skip(ident.contains('₋') as usize) {
-                        if c != '₋' {
-                            n *= 10
-                        }
-                        n += SUBSCRIPT_DIGITS.iter().position(|&d| d == c).unwrap() as i32;
-                    }
-                    if suffix.starts_with('₋') {
-                        n = -n;
-                    }
-                    SubscriptNumber::Int(n)
-                }
-            };
-            self.sub_name(&ident[..i], n, span)
+        } else if let Some(node) = self.subscripted_ref(&[], &span.clone().sp(ident.clone())) {
+            node
         } else if ident.contains('ₙ') {
             self.add_error(
                 span,
@@ -2155,33 +2130,81 @@ impl Compiler {
             Node::new_push(Value::default(), 0)
         }
     }
-    fn sub_name(&mut self, name: &str, sub: SubscriptNumber, span: CodeSpan) -> Node {
-        if let Some(bind) = self.find_name_macro(name, &span) {
-            if let Some(index_macro) = self.asm.index_macros.get(&bind.index).cloned() {
-                match self.index_macro(
-                    index_macro,
-                    Vec::new(),
-                    Some(sub),
-                    span.clone().sp(name.into()),
-                    bind,
-                    span.clone(),
-                ) {
-                    Ok(node) => {
-                        self.code_meta.global_references.insert(span, bind.index);
-                        return node;
-                    }
-                    Err(e) => self.errors.push(e),
-                }
+    /// Attempt to compile a subscripted ref
+    fn subscripted_ref(&mut self, path: &[RefComponent], name: &Sp<Ident>) -> Option<Node> {
+        let ident = &name.value;
+        let span = name.span.clone();
+        let i = (ident.find('₋'))
+            .or_else(|| ident.find(SUBSCRIPT_DIGITS))
+            .or_else(|| ident.find(OTHER_SUBSCRIPT_NUMBERS))
+            .filter(|&i| !ident[i..].contains(['⌞', '⌟']))?;
+        // Name has a subscript
+        let n = match &ident[i..] {
+            "ᵢ" => SubscriptNumber::I,
+            "₋ᵢ" => SubscriptNumber::NegI,
+            "ᵣ" => SubscriptNumber::R,
+            "₋ᵣ" => SubscriptNumber::NegR,
+            "₋" => {
+                self.add_error(span.clone(), "Subscript is incomplete");
+                SubscriptNumber::Int(0)
             }
-            self.add_error(
-                span.clone(),
-                format!("`{name}` exists, but it is not a custom subscript function"),
-            );
-            self.global_index(bind.index, span)
-        } else {
-            self.add_error(span, format!("Unknown identifier `{name}`"));
-            Node::new_push(Value::default(), 0)
+            suffix => {
+                let mut n = 0i32;
+                for c in (suffix.chars()).skip(ident.contains('₋') as usize) {
+                    if c != '₋' {
+                        n *= 10
+                    }
+                    n += SUBSCRIPT_DIGITS.iter().position(|&d| d == c).unwrap() as i32;
+                }
+                if suffix.starts_with('₋') {
+                    n = -n;
+                }
+                SubscriptNumber::Int(n)
+            }
+        };
+        let name = span.clone().sp(ident[..i].into());
+        let (path_binds, bind) = match self.ref_bind_impl(path, &name, LookupPreference::Macro) {
+            Ok(Some(binds)) => binds,
+            Ok(None) => {
+                self.add_error(span, format!("Unknown identifier `{}`", name.value));
+                return Some(Node::new_push(Value::default(), 0));
+            }
+            Err(e) => {
+                self.errors.push(e);
+                return Some(Node::new_push(Value::default(), 0));
+            }
+        };
+        self.validate_bind(&name.value, bind, &span);
+        for (bind, comp) in path_binds.into_iter().zip(path) {
+            self.validate_bind(&comp.module.value, bind, &comp.module.span);
+            self.code_meta
+                .global_references
+                .insert(comp.module.span.clone(), bind.index);
         }
+        if let Some(index_macro) = self.asm.index_macros.get(&bind.index).cloned() {
+            match self.index_macro(
+                index_macro,
+                Vec::new(),
+                Some(n),
+                name.clone(),
+                bind,
+                span.clone(),
+            ) {
+                Ok(node) => {
+                    self.code_meta.global_references.insert(span, bind.index);
+                    return Some(node);
+                }
+                Err(e) => self.errors.push(e),
+            }
+        }
+        self.add_error(
+            span.clone(),
+            format!(
+                "`{}` exists, but it is not a custom subscript function",
+                name.value
+            ),
+        );
+        Some(self.global_index(bind.index, span))
     }
     fn scope_file_path(&self) -> Option<&Path> {
         for scope in self.scopes() {

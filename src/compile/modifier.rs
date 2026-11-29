@@ -1845,7 +1845,9 @@ impl Compiler {
         modifier_span: CodeSpan,
         operands: Vec<Sp<Word>>,
     ) -> UiuaResult<Node> {
-        let Some((path_binds, bind)) = self.ref_bind_impl(&r, LookupPreference::Macro)? else {
+        let Some((path_binds, bind)) =
+            self.ref_bind_impl(&r.path, &r.name, LookupPreference::Macro)?
+        else {
             return Ok(Node::empty());
         };
         self.validate_bind(&r.name.value, bind, &r.name.span);

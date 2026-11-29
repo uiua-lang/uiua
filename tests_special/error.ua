@@ -217,3 +217,23 @@ G
 ⊨ {""}
 
 ⍥{∘}257 5
+
+# Experimental!
+┌─╴M
+  Fₙ ↚ ^n
+└─╴
+M.F₂
+
+# Experimental!
+┌─╴M
+  Fₙ ← ^n
+  F₂ ↚ 42
+└─╴
+M.F₂
+
+# Experimental!
+Fₙ ← ^n
+┌─╴M
+  X ← 0
+└─╴
+M.F₂

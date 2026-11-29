@@ -2,7 +2,6 @@
 
 # 0.20 - 202?-??-??
 
-- Forbid certain values from being comptime outputs
 - Sided `reshape`
 - `reshape` with multiple `infinity`s
 - Maps rework
@@ -15,10 +14,7 @@
 - Maybe:
   - Special glyph for labels
   - Syntax-aware strings/format strings
-  - `uiua shell`
   - Useful behavior for noadic functions in `rows`, `inventory`, `table`, and `stencil`
-  - `fold` subscripts
-    - Controls number of auto-accumulators
 
 # 1.0 - 202?-??-??
 

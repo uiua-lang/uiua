@@ -6610,7 +6610,7 @@ dependencies = [
 
 [[package]]
 name = "uiua"
-version = "0.20.0-dev.1"
+version = "0.20.0-dev.2"
 dependencies = [
  "arboard",
  "bitflags 2.13.2",
@@ -6710,7 +6710,7 @@ dependencies = [
 
 [[package]]
 name = "uiua_parser"
-version = "0.20.0-dev.1"
+version = "0.20.0-dev.2"
 dependencies = [
  "bytemuck",
  "colored",

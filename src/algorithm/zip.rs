@@ -8,12 +8,12 @@ use std::{
     rc::Rc,
 };
 
-use ecow::eco_vec;
+use ecow::{EcoVec, eco_vec};
 
 use crate::{
     Array, ArrayValue, Boxed, ImplPrimitive, Node, Ops, PersistentMeta, Primitive, Shape, SigNode,
     Uiua, UiuaResult,
-    algorithm::{pervade::bin_pervade_values, reduce},
+    algorithm::{pervade::bin_pervade_values, reduce, validate_size},
     cowslice::CowSlice,
     empty_types::push_empty_rows_value,
     get_ops, random, val_as_arr,
@@ -199,6 +199,31 @@ fn f_mon_fast_fn_impl(nodes: &[Node], deep: bool, env: &Uiua) -> Option<(ValueMo
                     env.push_under(row);
                 }
                 Ok(val)
+            }),
+            0,
+        ),
+        [Node::ImplPrim(ImplPrimitive::UnBox, _), Node::Prim(Len, _)] => (
+            Rc::new(move |val, depth, env| {
+                let shape: crate::Shape = val.shape.iter().take(depth).copied().collect();
+                Ok(match val {
+                    Value::Box(arr) if arr.rank() == depth => Array::new(
+                        arr.shape,
+                        (arr.data.into_iter())
+                            .map(|Boxed(val)| val.row_count() as f64)
+                            .collect::<EcoVec<_>>(),
+                    )
+                    .into(),
+                    val => {
+                        let len = val.shape.get(depth).copied().unwrap_or(1);
+                        if len <= u8::MAX as usize {
+                            let size = validate_size::<u8>(shape.iter().copied(), env)?;
+                            Array::new(shape, eco_vec![len as u8; size]).into()
+                        } else {
+                            let size = validate_size::<f64>(shape.iter().copied(), env)?;
+                            Array::new(shape, eco_vec![len as f64; size]).into()
+                        }
+                    }
+                })
             }),
             0,
         ),

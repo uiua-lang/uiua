@@ -41,6 +41,7 @@ This version is not yet released. If you are reading this on the website, then t
   - `sec`
   - `cot`
   - `avg`
+- Optimize `≡◇⧻`
 ### Website
 - Run interpreter in a web worker so it doesn't block the page.
 - Allow [`&fetch`](https://uiua.org/docs/&fetch) to run in the pad.

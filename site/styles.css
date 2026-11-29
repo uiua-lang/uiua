@@ -698,11 +698,7 @@ option,
 
 .code-area {
     /* --code-font-size is the user's font size setting, applied on .code-outer */
-    --rounded-line-height: round(
-        down,
-        1.25 * var(--code-font-size, 1em),
-        1px
-    );
+    --rounded-line-height: round(down, 1.25 * var(--code-font-size, 1em), 1px);
     overflow: auto;
     /* Long lines scroll inside this instead of widening the page */
     contain: inline-size;
@@ -1080,8 +1076,8 @@ option,
 
 .glyph-button {
     font-family: "Code Font", monospace;
-    font-size: 0.85em;
-    padding: 0.043em;
+    font-size: 0.84em;
+    padding: 0.04em;
     margin: 0em;
     background-color: transparent;
 }
@@ -1175,8 +1171,10 @@ option,
     font-family: "Code Font", monospace;
     align-self: center;
     font-size: 0.7em;
-    width: 1.1em;
+    width: 1.5em;
     white-space: pre;
+    padding-left: 0;
+    padding-right: 0;
     -webkit-appearance: none;
     -moz-appearance: none;
     appearance: none;
@@ -2127,7 +2125,10 @@ a.clean {
     }
 
     .output {
-        margin-left: max(calc(var(--line-number-digits, 1) * 1ch + 0.8em), 1.45em);
+        margin-left: max(
+            calc(var(--line-number-digits, 1) * 1ch + 0.8em),
+            1.45em
+        );
     }
 }
 

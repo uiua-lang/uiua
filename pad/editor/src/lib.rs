@@ -1397,11 +1397,18 @@ pub fn Editor<'a>(
                 ("←", "(=) binding", "", None, "tutorial/Bindings"),
                 ("~", "module", "", None, "tutorial/Modules"),
                 (
+                    ".",
+                    "module access",
+                    "",
+                    None,
+                    "tutorial/Modules#scoped-modules",
+                ),
+                (
                     "|",
                     "signature",
                     "",
                     None,
-                    "tutorial/Modifiers and Functions#stack-signatures",
+                    "tutorial/Modifiers and Functions#signatures",
                 ),
                 (
                     "#",

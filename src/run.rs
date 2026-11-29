@@ -342,7 +342,7 @@ impl Uiua {
         &mut self,
         compile: impl FnOnce(&mut Compiler) -> UiuaResult<&mut Compiler>,
     ) -> UiuaResult<Compiler> {
-        let mut comp = Compiler::with_backend(self.rt.backend.clone());
+        let mut comp = Compiler::from_env(self);
         let asm = compile(&mut comp)?.finish();
         self.run_asm(asm)?;
         comp.set_backend(SafeSys::default());

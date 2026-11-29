@@ -375,6 +375,15 @@ impl Compiler {
     pub fn new() -> Self {
         Self::default()
     }
+    /// Create a new compiler with the same backend and environment as a [`Uiua`]
+    pub fn from_env(env: &Uiua) -> Self {
+        let mut comp = Self::with_backend(env.rt.backend.clone());
+        comp.macro_env = comp
+            .macro_env
+            .with_file_path(env.file_path())
+            .with_args(env.args().to_vec());
+        comp
+    }
     /// Create a new compiler with a custom backend for `comptime` code
     pub fn with_backend(backend: impl IntoSysBackend) -> Self {
         Self {

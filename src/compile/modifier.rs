@@ -6,7 +6,7 @@ use algebra::{derivative, integral};
 use invert::InversionError;
 use pre_eval::PreEvalMode;
 
-use crate::algorithm::map::MapParam;
+use crate::{algorithm::map::MapParam, grid_fmt::GridFmt};
 
 const MAX_COMPTIME_DEPTH: usize = if cfg!(debug_assertions) { 5 } else { 20 };
 
@@ -2360,13 +2360,10 @@ impl Compiler {
         span: &CodeSpan,
     ) -> UiuaResult<Node> {
         let spandex = self.add_span(span.clone());
-        self.do_comptime_vals(possesive, operand, span)
-            .map(|(values, _)| {
-                values
-                    .into_iter()
-                    .map(|val| Node::new_push(val, spandex))
-                    .collect()
-            })
+        Ok((self.do_comptime_vals(possesive, operand, span)?.0)
+            .into_iter()
+            .map(|val| Node::new_push(val, spandex))
+            .collect())
     }
     fn do_comptime_vals(
         &mut self,
@@ -2426,6 +2423,28 @@ impl Compiler {
             stack
         };
         self.asm.root = root;
+        fn validate(val: &Value) -> Option<String> {
+            if val.meta.pointer.is_some() {
+                Some(format!(
+                    "Pointer {} cannot be a compile-time value",
+                    val.grid_string(true)
+                ))
+            } else if val.meta.handle_kind.is_some() {
+                Some(format!(
+                    "Handle {} cannot be a compile-time value",
+                    val.grid_string(true)
+                ))
+            } else if let Value::Box(arr) = val {
+                arr.data.iter().find_map(|Boxed(val)| validate(val))
+            } else {
+                None
+            }
+        }
+        for val in &values {
+            if let Some(message) = validate(val) {
+                self.add_error(span.clone(), message);
+            }
+        }
         Ok((values, sn.sig))
     }
     /// Run a function in a temporary scope with the given names.

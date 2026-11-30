@@ -1255,8 +1255,10 @@ fn repl(mut env: Uiua, mut compiler: Compiler, color: bool, persist: bool, confi
             continue;
         }
 
+        let did_format;
         match format_str(&code, &config) {
             Ok(formatted) => {
+                did_format = code != formatted.output;
                 code = formatted.output;
                 _ = line_reader.add_history_entry(&code);
             }
@@ -1270,13 +1272,15 @@ fn repl(mut env: Uiua, mut compiler: Compiler, color: bool, persist: bool, confi
         let backup_comp = compiler.clone();
         let backup_stack = env.stack().to_vec();
         let res = compiler.load_str(&code).map(drop);
-        println!(
-            "    {}",
-            color_code(&code, &compiler)
-                .split("\n")
-                .collect::<Vec<_>>()
-                .join("\n    ")
-        );
+        if did_format {
+            println!(
+                "    {}",
+                color_code(&code, &compiler)
+                    .split("\n")
+                    .collect::<Vec<_>>()
+                    .join("\n    ")
+            );
+        }
         let res = res.and_then(|()| env.run_compiler(&mut compiler));
 
         match res {

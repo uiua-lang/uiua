@@ -179,6 +179,30 @@ $             ╯│
 $                       ┘
 ⍤Snapshot □₂ ˙map ⊓$foo$bar ⊸+@a ⇡4
 
+# Rank-2 cells are separated horizontally, including for unequal dimensions
+$ ╭─
+$ ╷ 0 1 2   9 10 11  18 19 20
+$ ╷ 3 4 5  12 13 14  21 22 23
+$   6 7 8  15 16 17  24 25 26
+$                             ╯
+⍤Snapshot °△3_3_3
+
+$ ╭─
+$ ╷ 0 1 2  6  7  8
+$ ╷ 3 4 5  9 10 11
+$                  ╯
+⍤Snapshot °△2_2_3
+
+# Rank-3 cells are separated vertically using the row dimension
+$ ╭─
+$ ╷  0  1  2   6  7  8
+$ ╷  3  4  5   9 10 11
+$ ╷
+$   12 13 14  18 19 20
+$   15 16 17  21 22 23
+$                      ╯
+⍤Snapshot °△2_2_2_3
+
 # High-rank non-box array
 $ ╭─
 $ ╷  0  1   4  5   16 17  20 21
@@ -257,12 +281,12 @@ $                                                              ╯
 ⍤Snapshot 𝕍°△3_3_3
 
 $ ╭─
-$ ╷ e₂           2e₁ + 3e₂      8e₁ + 9e₂    10e₁ + 11e₂    32e₁ + 33e₂  34e₁ + 35e₂    40e₁ + 41e₂  42e₁ + 43e₂
-$ ╷ 4e₁ + 5e₂    6e₁ + 7e₂      12e₁ + 13e₂  14e₁ + 15e₂    36e₁ + 37e₂  38e₁ + 39e₂    44e₁ + 45e₂  46e₁ + 47e₂
+$ ╷ e₂           2e₁ + 3e₂      8e₁ + 9e₂    10e₁ + 11e₂      32e₁ + 33e₂  34e₁ + 35e₂    40e₁ + 41e₂  42e₁ + 43e₂
+$ ╷ 4e₁ + 5e₂    6e₁ + 7e₂      12e₁ + 13e₂  14e₁ + 15e₂      36e₁ + 37e₂  38e₁ + 39e₂    44e₁ + 45e₂  46e₁ + 47e₂
 $ ╷
-$ ╷ 16e₁ + 17e₂  18e₁ + 19e₂    24e₁ + 25e₂  26e₁ + 27e₂    48e₁ + 49e₂  50e₁ + 51e₂    56e₁ + 57e₂  58e₁ + 59e₂
-$   20e₁ + 21e₂  22e₁ + 23e₂    28e₁ + 29e₂  30e₁ + 31e₂    52e₁ + 53e₂  54e₁ + 55e₂    60e₁ + 61e₂  62e₁ + 63e₂
-$                                                                                                                ╯
+$ ╷ 16e₁ + 17e₂  18e₁ + 19e₂    24e₁ + 25e₂  26e₁ + 27e₂      48e₁ + 49e₂  50e₁ + 51e₂    56e₁ + 57e₂  58e₁ + 59e₂
+$   20e₁ + 21e₂  22e₁ + 23e₂    28e₁ + 29e₂  30e₁ + 31e₂      52e₁ + 53e₂  54e₁ + 55e₂    60e₁ + 61e₂  62e₁ + 63e₂
+$                                                                                                                  ╯
 # Experimental!
 ⍤Snapshot 𝕍°△ ↯6 2
 

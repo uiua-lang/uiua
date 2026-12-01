@@ -708,14 +708,14 @@ fn fmt_array<T: GridFmt + ArrayValue>(
 // TODO: This logic ought to be much closer to the code for adding grid lines to arrays of boxes.
 fn add_spacing(metagrid: &mut Metagrid, shape: &[usize], separation: usize) {
     for x in (1..metagrid.len_1()).rev() {
-        let spacing = 1 + count_dividers(x - 1, shape, 1);
+        let spacing = 1 + count_dividers(x - 1, shape, 0);
         let g = Grid::from_scalar_shape(' ', (1, spacing * separation));
         for meta_row in metagrid.rows_mut() {
             meta_row.insert(x, g.clone());
         }
     }
     for y in (1..metagrid.len_0()).rev() {
-        let spacing = count_dividers(y - 1, shape, 0);
+        let spacing = count_dividers(y - 1, shape, 1);
         if spacing == 0 {
             continue;
         }

@@ -387,7 +387,7 @@ impl Uiua {
             Ok(()) => res = Err(te),
             Err(e) => e.meta.multi.push(te),
         };
-        if self.asm.test_assert_count > 0 {
+        if self.asm.test_assert_count > 0 || !self.rt.test_results.is_empty() {
             let total_run = self.rt.test_results.len();
             let not_run = self.asm.test_assert_count.saturating_sub(total_run);
             let mut successes = 0;

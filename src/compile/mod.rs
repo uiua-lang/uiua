@@ -703,8 +703,14 @@ impl Compiler {
                     {
                         true
                     }
+                    Item::Words(line) if self.mode == RunMode::Test => line.iter().any(|w| {
+                        w.value.is_code()
+                            && !w.value.is_literal()
+                            && !matches!(w.value, Word::Primitive(p) if p != Primitive::Assert)
+                    }),
                     Item::Words(line) => (line.iter().find(|w| w.value.is_code()))
                         .is_some_and(|w| matches!(w.value, Word::Primitive(Primitive::Assert))),
+                    Item::Module(_) | Item::Import(_) | Item::Data(_) => self.mode == RunMode::Test,
                     _ => false,
                 });
             if let Err(e) = self.item(item, must_run, mode, &mut prelude) {
@@ -789,10 +795,14 @@ impl Compiler {
         let can_run = mode != ItemCompMode::TopLevel
             || match self.mode {
                 RunMode::Normal => !in_test,
-                RunMode::Test => in_test,
+                RunMode::Test => in_test || matches!(self.scope.kind, ScopeKind::Module(_)),
                 RunMode::All => true,
             };
-        if line.is_empty() || !(can_run || must_run || words_should_run_anyway(&line)) {
+        // Test mode must compile a line before deciding whether it ends in assert.
+        if line.is_empty()
+            || self.mode != RunMode::Test
+                && !(can_run || must_run || words_should_run_anyway(&line))
+        {
             return Ok(());
         }
         let span = (line.first().unwrap().span.clone()).merge(line.last().unwrap().span.clone());
@@ -847,15 +857,14 @@ impl Compiler {
         match line_node.sig() {
             Ok(sig) => {
                 // Compile test assert
+                let mut test_assert = false;
                 if !self.in_try
                     && self.current_bindings.is_empty()
                     && self.mode != RunMode::Normal
-                    && mode != ItemCompMode::Function
-                    && !self
-                        .scopes()
-                        .any(|sc| sc.kind == ScopeKind::File(FileScopeKind::Git))
+                    && mode == ItemCompMode::TopLevel
+                    && !(self.scopes()).any(|sc| sc.kind == ScopeKind::File(FileScopeKind::Git))
                 {
-                    let test_assert = line_node.last_mut_recursive_replace(
+                    test_assert = line_node.last_mut_recursive_replace(
                         &self.asm,
                         |node| matches!(node, Node::Prim(Primitive::Assert, _)),
                         |node| {
@@ -867,6 +876,9 @@ impl Compiler {
                     if test_assert {
                         self.asm.test_assert_count += 1;
                     }
+                }
+                if self.mode == RunMode::Test && !(can_run || must_run || test_assert) {
+                    return Ok(());
                 }
                 // Try to evaluate at comptime
                 // This can be done when:

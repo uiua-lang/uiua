@@ -591,6 +591,9 @@ impl Compiler {
     }
     pub(super) fn module(&mut self, m: Sp<ScopedModule>, prelude: BindingPrelude) -> UiuaResult {
         let m = m.value;
+        if self.mode == RunMode::Normal && matches!(m.kind, ModuleKind::Test) {
+            return Ok(());
+        }
         let (scope_kind, name_and_bind) = match m.kind {
             ModuleKind::Named(name) => {
                 self.validate_binding_name(&name.value, &name.span);

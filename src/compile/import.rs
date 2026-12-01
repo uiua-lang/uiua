@@ -124,26 +124,32 @@ impl Compiler {
             module.clone()
         } else {
             // println!("  {} not yet imported", path.display());
+            let mode = if self.mode == RunMode::Test {
+                RunMode::Normal
+            } else {
+                self.mode
+            };
 
             #[cfg(target_arch = "wasm32")]
             thread_local! {
-                static CACHE: RefCell<HashMap<PathBuf, (Assembly, u64)>> = RefCell::new(HashMap::new());
+                static CACHE: RefCell<HashMap<(PathBuf, RunMode), (Assembly, u64)>> = RefCell::new(HashMap::new());
             }
             #[allow(unused_mut)]
             let mut asm = None;
             #[cfg(target_arch = "wasm32")]
             CACHE.with(|cache| {
-                if let Some(a) = cache.borrow().get(&path).cloned() {
+                if let Some(a) = cache.borrow().get(&(path.clone(), mode)).cloned() {
                     asm = Some(a);
                 }
             });
 
-            fn hash_bytes(bytes: &[u8]) -> u64 {
+            let hash_bytes = |bytes: &[u8]| -> u64 {
                 let mut hasher = DefaultHasher::default();
                 crate::VERSION.hash(&mut hasher);
+                mode.hash(&mut hasher);
                 bytes.hash(&mut hasher);
                 hasher.finish()
-            }
+            };
             let (asm, ua_hash) = if let Some(asm) = asm {
                 asm
             } else {
@@ -212,7 +218,7 @@ impl Compiler {
 
                     let mut sub_comp = Compiler::with_backend(self.backend().clone());
                     sub_comp.current_imports = self.current_imports.clone();
-                    sub_comp.mode = self.mode;
+                    sub_comp.mode = mode;
                     sub_comp.in_scope(ScopeKind::File(file_kind), |comp| {
                         comp.load_str_src(&input, &path).map(drop)
                     })?;
@@ -234,7 +240,7 @@ impl Compiler {
                     CACHE.with(|cache| {
                         cache
                             .borrow_mut()
-                            .insert(path.clone(), (asm.clone(), ua_hash));
+                            .insert((path.clone(), mode), (asm.clone(), ua_hash));
                     });
                 }
                 (asm, ua_hash)

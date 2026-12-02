@@ -15,7 +15,7 @@ This section will explain what information gets shown in this format and under w
 
 Array summaries will typically show up when there are more elements in the array than is practical or useful to show in output. The metrics used for determining this are best-effort.
 
-The summary always has one segment that shows the array's shape and type and another segment of miscellaneous information that is dependent on type or unique value count. On rank 1 arrays, the entire summary will be shown on one line with sections seperated by a colon `:`, whereas arrays of rank 2 or greater will have their shape and type information on one line and other information on the next line.
+The summary always has one segment that shows the array's shape and type and another segment of miscellaneous information that is dependent on type or unique value count. On rank 1 arrays, the entire summary will be shown on one line with sections separated by a colon `:`, whereas arrays of rank 2 or greater will have their shape and type information on one line and other information on subsequent lines.
 
 ```uiua
 ˙⊂₁₀₀&fras "example.txt"
@@ -25,7 +25,7 @@ The summary always has one segment that shows the array's shape and type and ano
 The type characters are the same as those used by [validate](), which includes:
 - `ℝ` - Real numbers
 - `ℤ` - Integers
-- `ℕ` - Natural numbers
+- `ℕ` - Natural numbers (integers ≥ 0)
 - `𝔹` - Booleans (only 0 or 1)
 - `ℂ` - Complex numbers
 - `𝕌` - Unicode characters
@@ -39,11 +39,11 @@ The type characters are the same as those used by [validate](), which includes:
 &s÷⊸⧻
 ```
 
-## Multimap Format
+## Multiset Format
 
-In cases where an array has 5 or fewer unique values, a multimap format is used to show the unique values and how often they occur. This replaces what would usually be in the other information section of the summary.
+In cases where an array has 5 or fewer unique values, a "[multiset](https://en.wikipedia.org/wiki/Multiset)" format is used to show the unique values and how often they occur. This replaces what would usually be in the other information section of the summary.
 
-The format starts with the [dedup]() character showing all the unique values sorted in order, then with the [occurrences]() character, showing the occurences of each respective unique values.
+The format starts with the [deduplicate]() character showing all the *unique values* in sorted order, then continues with the [occurrences]() character showing the *number of occurences* of each respective value.
 
 ```uiua
 &s⁅×4Lena
@@ -57,7 +57,7 @@ The format starts with the [dedup]() character showing all the unique values sor
 Numeric/real arrays show the minimum, maximum, and the mean denoted by `µ`.
 
 ```uiua
-&s °ₑ +1 ⇡5000 # log(x+1)
+&s °ₑ ⇡₁5000 # log(1..=5000)
 ```
 
 If the entire array is all one value, it will say so instead.
@@ -95,17 +95,21 @@ The categories include:
 - `control` - control code characters (only `@\0`-`@\x19` | `@\x7f`-`@\x9f`)
 - `other` - any character that doesn't fit into the categories listen above (like `@√` or `@¡`)
 
-If there is only a few characters in the array, it will print it out in multimap format.
-
 ```uiua
 ♭↯200"sphinx (of black quartz) judge my vow!"
 ⊸⌵
 ◡⊂
 ```
 
+If the array only has a few unique characters, it will use the multiset format.
+
+```uiua
+↯1000"café"
+```
+
 ### [box]() Arrays
 
-Arrays of boxes show the minimum and maximum rank (how many dimensions an array has) as well as its minimum and maximum shape.
+Arrays of boxes show the minimum and maximum rank (how many dimensions an array has) as well as its smallest and largest shape.
 
 ```uiua
 &s ⊂↯1000∩(□°△) 8_8 2_2_2_2
@@ -113,8 +117,9 @@ Arrays of boxes show the minimum and maximum rank (how many dimensions an array 
 &s ⧈⌞□ 2 °△ 4000_3
 ```
 
-The minimum and maximum shape is calculated based on how many elements an array of that shape can store. Consequently, the minimum and maximum shape of an array of boxes currently depends on the order of the elements in the array.
+The smallest and largest shape are determined based on how many elements an array of that shape can store, as calculated by [length]()[deshape]() or [reduce]()[multiply]()[shape]().
 
-```uiua
-⟜⇌⊂↯1000∩(□°△) 4_4 2_2_2_2
-```
+If two shapes have the same total element count, ties are broken using rank (*e.g.*, 1×2×1 is a "larger shape" than 1×2).
+
+If the rank is *also* tied, then ties are broken lexicographically (*e.g.*, 3×2 is a "larger shape" than 2×3).
+

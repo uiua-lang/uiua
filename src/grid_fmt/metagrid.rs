@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use super::ElemAlign;
+use super::Line;
 
 // TODO: explore smallvecs here.
 // It is extremely common for the outer vec (of both grids and metagrids) to have length 1.
@@ -317,6 +318,77 @@ impl Metagrid<char> {
                     }
                 }
             }
+        }
+    }
+
+    pub(super) fn add_column_dividers(
+        &mut self,
+        include_trailing_line: bool,
+        spacing_fn: impl Fn(usize) -> &'static [Line],
+    ) -> Vec<&'static [Line]> {
+        let mut intersections: Vec<&[Line]> = vec![&[]; self.len_1()];
+
+        for x in (1..self.len_1()).rev() {
+            let col_lines = spacing_fn(x);
+            let col_divider: Vec<char> = col_lines.iter().map(|l| l.vert()).collect();
+
+            for meta_row in self.rows_mut() {
+                let row_height = meta_row[0].len_0();
+                meta_row.insert(x, Grid(vec![col_divider.clone(); row_height]));
+            }
+            intersections.insert(x, col_lines);
+        }
+
+        // Weird disambiguating line for degenerate shapes
+        if include_trailing_line {
+            let col_divider = Line::Single.vert();
+            for meta_row in self.rows_mut() {
+                let row_height = meta_row[0].len_0();
+                meta_row.push(Grid::from_scalar_shape(col_divider, (row_height, 1)));
+            }
+            intersections.push(&[Line::OpenSingle]);
+        }
+
+        assert!(self.is_meta_rectangular());
+
+        intersections
+    }
+
+    pub(super) fn add_row_dividers(
+        &mut self,
+        intersections: &[&[Line]],
+        spacing_fn: impl Fn(usize) -> &'static [Line],
+    ) {
+        let col_widths = self.0[0].iter().map(Grid::len_1).collect::<Vec<_>>();
+
+        for y in (1..self.len_0()).rev() {
+            let row_lines = spacing_fn(y);
+            if row_lines.is_empty() {
+                continue;
+            }
+
+            let row_divider = intersections
+                .iter()
+                .zip(&col_widths)
+                .map(|(&col_lines, &col_width)| {
+                    row_lines
+                        .iter()
+                        .map(|row_line| {
+                            if col_lines.is_empty() {
+                                vec![row_line.horiz(); col_width]
+                            } else {
+                                col_lines
+                                    .iter()
+                                    .map(|col_line| row_line.intersect(*col_line))
+                                    .collect()
+                            }
+                        })
+                        .collect()
+                })
+                .map(Grid)
+                .collect();
+
+            self.0.insert(y, row_divider);
         }
     }
 }

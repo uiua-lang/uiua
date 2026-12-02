@@ -2,7 +2,6 @@
 
 use std::{
     any::type_name,
-    collections::HashMap,
     iter::{once, repeat_n},
     mem::take,
 };
@@ -808,10 +807,8 @@ fn synthesize_grid(
     is_map: bool,
     is_soa: bool,
     box_lines: bool,
-    multiline: bool,
+    _multiline: bool,
 ) -> Grid {
-    let mut output_grid = Grid::new();
-
     assert!(metagrid.is_rectangular());
     let metagrid_height = metagrid.len_0();
     let metagrid_width = metagrid.len_1();
@@ -826,73 +823,29 @@ fn synthesize_grid(
     }
     assert!(metagrid.is_meta_rectangular());
 
-    // Actually combine the cells and insert dividers
-    for (meta_y, metarow) in metagrid.0.into_iter().enumerate() {
-        let row_height = metarow[0].len_0();
-        // The rows of the output grid that we're currently working on
-        let mut subrows = Grid(vec![vec![]; row_height]);
-        // The horizontal positions of vertical gridlines
-        let mut divider_intersections = HashMap::<usize, Line>::new();
+    if box_lines && !is_map {
+        let include_trailing_line = shape.ends_with(&[1]);
 
-        let vertical_offset = count_dividers(meta_y, shape, 1);
-
-        for (meta_x, meta_cell) in metarow.into_iter().enumerate() {
-            let horizontal_offset = count_dividers(meta_x, shape, 0);
-
-            for (subrow, inner_row) in subrows.rows_mut().zip(meta_cell.rows()) {
-                subrow.extend(inner_row);
-
-                let add_column_divider = box_lines
-                    && !is_map
-                    && (meta_x + 1 < metagrid_width
-                        || shape[shape.len() - 1 - horizontal_offset * 2] == 1);
-
-                if add_column_divider {
-                    if !is_soa && shape.len() == 1 && row_height == 1 && !multiline {
-                        if shape[0] > 1 {
-                            subrow.push(' ');
-                        }
-                    } else {
-                        for mut line in Line::set(horizontal_offset) {
-                            if meta_x + 1 == metagrid_width {
-                                line = line.singleton();
-                            }
-                            // Mark the current horizontal position as a grid line intersection.
-                            divider_intersections.insert(subrow.len(), *line);
-                            subrow.push(line.vert());
-                        }
-                    }
-                }
-            }
-        }
-
-        let len = subrows.len_1();
-        output_grid.append_0(subrows);
-
-        let vert_offset = 2 * (1 + vertical_offset);
-        let add_row_divider = (meta_y == 0 || !is_soa)
-            && box_lines
-            && !is_map
-            && (meta_y + 1 < metagrid_height
-                || shape.len() >= vert_offset && shape[shape.len() - vert_offset] == 1);
-
-        if add_row_divider {
-            for mut row_line in Line::set(vertical_offset) {
-                if meta_y + 1 == metagrid_height {
-                    row_line = row_line.singleton();
-                }
-
-                let row_ch = row_line.horiz();
-                let mut divider_row = vec![row_ch; len];
-                for (&x, &col_line) in &divider_intersections {
-                    divider_row[x] = row_line.intersect(col_line);
-                }
-                output_grid.push(divider_row);
-            }
+        if !is_soa {
+            // Add rank dividers between every column
+            let intersections = metagrid.add_column_dividers(include_trailing_line, |x| {
+                Line::set(count_dividers(x - 1, shape, 0))
+            });
+            // Add rank dividers between every row
+            metagrid.add_row_dividers(&intersections, |y| {
+                Line::set(count_dividers(y - 1, shape, 0))
+            });
+        } else {
+            // Add single-line dividers between every column
+            let intersections =
+                metagrid.add_column_dividers(include_trailing_line, |_| &[Line::Single]);
+            // Add a single-line divider after the FIRST row (the labels)
+            let f = |y: usize| -> &[Line] { if y == 1 { &[Line::Single] } else { &[] } };
+            metagrid.add_row_dividers(&intersections, f);
         }
     }
 
-    output_grid
+    metagrid.flatten()
 }
 
 fn should_outline<T: ArrayValue>(params: &GridFmtParams, rank: usize) -> bool {

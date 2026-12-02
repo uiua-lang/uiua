@@ -739,9 +739,9 @@ fn synthesize_grid(
         // If the outermost axis (in each direction) has length 1,
         // it gets a trailing gridline to disambiguate.
         let trailing_divider = |parity| {
-            let axes = shape.iter().rev().skip(parity).step_by(2);
-            if axes.clone().last() == Some(&1) {
-                Line::trailing(axes.count() - 1)
+            let mut axes = shape.iter().rev().skip(parity).step_by(2);
+            if axes.next_back() == Some(&1) {
+                Line::trailing(axes.count())
             } else {
                 &[]
             }

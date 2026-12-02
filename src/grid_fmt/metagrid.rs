@@ -1,7 +1,4 @@
-#![allow(dead_code)]
-
 use super::ElemAlign;
-use super::Line;
 
 // TODO: explore smallvecs here.
 // It is extremely common for the outer vec (of both grids and metagrids) to have length 1.
@@ -402,6 +399,94 @@ fn split_once<'a, T: PartialEq>(data: &'a [T], delim: &[T]) -> Option<(&'a [T], 
         }
     }
     None
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Line {
+    Single,
+    Double,
+    OpenSingle,
+    CloseSingle,
+    OpenDouble,
+    CloseDouble,
+    ForceSingle,
+    ForceDouble,
+}
+
+impl Line {
+    pub fn set(n: usize) -> &'static [Line] {
+        match n {
+            0 => &[Line::Single],
+            1 => &[Line::Double],
+            2 => &[Line::OpenSingle, Line::CloseSingle],
+            _ => &[Line::OpenDouble, Line::CloseDouble],
+        }
+    }
+    pub fn trailing(n: usize) -> &'static [Line] {
+        match n {
+            0 => &[Line::OpenSingle],
+            1 => &[Line::OpenDouble],
+            2 => &[Line::OpenSingle, Line::ForceSingle],
+            _ => &[Line::OpenDouble, Line::ForceDouble],
+        }
+    }
+    pub fn vert(&self) -> char {
+        match self {
+            Line::Single | Line::OpenSingle | Line::CloseSingle | Line::ForceSingle => '│',
+            Line::Double | Line::OpenDouble | Line::CloseDouble | Line::ForceDouble => '║',
+        }
+    }
+    pub fn horiz(&self) -> char {
+        match self {
+            Line::Single | Line::OpenSingle | Line::CloseSingle | Line::ForceSingle => '─',
+            Line::Double | Line::OpenDouble | Line::CloseDouble | Line::ForceDouble => '═',
+        }
+    }
+    pub fn intersect(&self, column: Self) -> char {
+        use Line::*;
+        match (self, column) {
+            (Single, Single) => '┼',
+            (Single, Double) => '╫',
+            (Single, OpenSingle) => '┤',
+            (Single, CloseSingle) => '├',
+            (Single, OpenDouble) => '╢',
+            (Single, CloseDouble) => '╟',
+            (Double, Single) => '╪',
+            (Double, Double) => '╬',
+            (Double, OpenSingle) => '╡',
+            (Double, CloseSingle) => '╞',
+            (Double, OpenDouble) => '╣',
+            (Double, CloseDouble) => '╠',
+            (OpenSingle, Single) => '┴',
+            (OpenSingle, Double) => '╨',
+            (OpenSingle, OpenSingle) | (ForceSingle, ForceSingle) => '┘',
+            (OpenSingle, CloseSingle) => '└',
+            (OpenSingle, OpenDouble) | (ForceSingle, ForceDouble) => '╜',
+            (OpenSingle, CloseDouble) => '╙',
+            (CloseSingle, Single) => '┬',
+            (CloseSingle, Double) => '╥',
+            (CloseSingle, OpenSingle) => '┐',
+            (CloseSingle, CloseSingle) => '┌',
+            (CloseSingle, OpenDouble) => '╖',
+            (CloseSingle, CloseDouble) => '╓',
+            (OpenDouble, Single) => '╧',
+            (OpenDouble, Double) => '╩',
+            (OpenDouble, OpenSingle) | (ForceDouble, ForceSingle) => '╛',
+            (OpenDouble, CloseSingle) => '╘',
+            (OpenDouble, OpenDouble) | (ForceDouble, ForceDouble) => '╝',
+            (OpenDouble, CloseDouble) => '╚',
+            (CloseDouble, Single) => '╤',
+            (CloseDouble, Double) => '╦',
+            (CloseDouble, OpenSingle) => '╕',
+            (CloseDouble, CloseSingle) => '╒',
+            (CloseDouble, OpenDouble) => '╗',
+            (CloseDouble, CloseDouble) => '╔',
+            (ForceSingle, _) => '─',
+            (ForceDouble, _) => '═',
+            (_, ForceSingle) => '│',
+            (_, ForceDouble) => '║',
+        }
+    }
 }
 
 #[cfg(test)]

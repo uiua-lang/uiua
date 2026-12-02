@@ -12,6 +12,8 @@ use std::f64::consts::{E, PI, SQRT_2, TAU};
 use std::fmt::Write;
 
 impl GridFmt for u8 {
+    const ALIGNMENT: ElemAlign = ElemAlign::Right;
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
         Grid::from_utf8(&self.to_string())
     }
@@ -33,10 +35,11 @@ impl GridFmt for u8 {
         let mean = (sum as f64) / (elems.len() as f64);
         Some(Summary::range_mean((min, max), round_sig_dec(mean, 4)))
     }
-    const ALIGNMENT: ElemAlign = ElemAlign::Right;
 }
 
 impl GridFmt for f64 {
+    const ALIGNMENT: ElemAlign = ElemAlign::DelimOrRight(&['.']);
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
         let positive = self.abs();
         let minus = if self.is_sign_negative() { "¯" } else { "" };
@@ -74,7 +77,6 @@ impl GridFmt for f64 {
             summary.nan_count,
         ))
     }
-    const ALIGNMENT: ElemAlign = ElemAlign::DelimOrRight(&['.']);
 }
 
 struct MathConstant {
@@ -246,6 +248,8 @@ fn abbreviate_consecutive_fract_digits(s: &mut String) {
 }
 
 impl GridFmt for Complex {
+    const EMPTY_LIST_INNER: &'static str = "ℂ";
+
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
         if self.im.abs() == 0.0 {
             self.re.fmt_grid(params)
@@ -273,7 +277,6 @@ impl GridFmt for Complex {
             re
         }
     }
-    const EMPTY_LIST_INNER: &'static str = "ℂ";
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;
@@ -302,6 +305,10 @@ impl GridFmt for Complex {
 
 #[cfg(feature = "ga")]
 impl GridFmt for crate::Multivector {
+    const LIST_SAME_LINE: bool = false;
+    const SEPARATION: usize = 2;
+    const SUMMARY_MIN_ELEMS: usize = 100;
+
     fn fmt_grid(&self, _: GridFmtParams) -> Grid {
         let dims = self.dims();
         let dim_offset = (self.flavor.metric(0) != 0) as usize;
@@ -342,9 +349,6 @@ impl GridFmt for crate::Multivector {
         }
         Grid::from_utf32(s)
     }
-    const LIST_SAME_LINE: bool = false;
-    const SEPARATION: usize = 2;
-    const SUMMARY_MIN_ELEMS: usize = 100;
     fn summarize(mvs: &[Self]) -> Option<Summary> {
         let mut dims = Vec::new();
         let mut flavors = Vec::new();
@@ -380,15 +384,16 @@ impl GridFmt for crate::Multivector {
 }
 
 impl GridFmt for char {
+    const FORMAT_DELIMS: (&'static str, &'static str) = ("", "");
+    const SEPARATION: usize = 0;
+    const GRID_FMT_DELIMS: (char, char) = ('"', '"');
+    const COMPRESS_LIST_GRID: bool = true;
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
         let mut s = format_char_inner_pretty(*self).chars().collect::<Vec<_>>();
         s.insert(0, '@');
         Grid::from_utf32(s)
     }
-    const FORMAT_DELIMS: (&'static str, &'static str) = ("", "");
-    const SEPARATION: usize = 0;
-    const GRID_FMT_DELIMS: (char, char) = ('"', '"');
-    const COMPRESS_LIST_GRID: bool = true;
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;

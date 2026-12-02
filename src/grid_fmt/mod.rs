@@ -48,19 +48,6 @@ pub struct GridFmtParams {
 }
 
 pub trait GridFmt: Sized {
-    fn fmt_grid(&self, params: GridFmtParams) -> Grid;
-    fn grid_string(&self, label: bool) -> String {
-        let mut s: String = self
-            .fmt_grid(GridFmtParams {
-                label,
-                ..Default::default()
-            })
-            .rows()
-            .flat_map(|row| row.iter().copied().chain(once('\n')))
-            .collect();
-        s.pop();
-        s
-    }
     /// Delimiters for formatting
     const FORMAT_DELIMS: (&'static str, &'static str) = ("[", "]");
     /// Marker for empty lists in grid formatting
@@ -75,20 +62,34 @@ pub trait GridFmt: Sized {
     const BOX_LINES: bool = false;
     /// Whether to allow list elements to be shown on the same line
     const LIST_SAME_LINE: bool = true;
-    /// Summarize the elements of an array of this type
-    fn summarize(_: &[Self]) -> Option<Summary> {
-        None
-    }
     /// The minimum number of elements that require a summary
     const SUMMARY_MIN_ELEMS: usize = 3600;
     /// How to align elements when formatting
     const ALIGNMENT: ElemAlign = ElemAlign::Left;
+    /// The maximum number of distinct elements that can be summarized using the multiset format
+    const SUMMARY_MULTISET_MAX_DISTINCT: usize = 5;
+
+    fn fmt_grid(&self, params: GridFmtParams) -> Grid;
+    fn grid_string(&self, label: bool) -> String {
+        let mut s: String = self
+            .fmt_grid(GridFmtParams {
+                label,
+                ..Default::default()
+            })
+            .rows()
+            .flat_map(|row| row.iter().copied().chain(once('\n')))
+            .collect();
+        s.pop();
+        s
+    }
+    /// Summarize the elements of an array of this type
+    fn summarize(_: &[Self]) -> Option<Summary> {
+        None
+    }
     /// Get SoA rows
     fn soa_rows(_arr: &Array<Self>) -> Option<Vec<(&EcoString, &Value)>> {
         None
     }
-    /// The maximum number of distinct elements that can be summarized using the multiset format
-    const SUMMARY_MULTISET_MAX_DISTINCT: usize = 5;
 }
 
 impl GridFmt for Value {
@@ -132,6 +133,12 @@ impl GridFmt for Value {
 }
 
 impl GridFmt for Boxed {
+    const EMPTY_LIST_INNER: &'static str = "□";
+    const BOX_LINES: bool = true;
+    const SUMMARY_MIN_ELEMS: usize = 1000;
+    const ALIGNMENT: ElemAlign = ElemAlign::DelimOrLeft(&[':', ' ']);
+    const GRID_FMT_DELIMS: (char, char) = ('{', '}');
+
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
         let mut grid = self.0.fmt_grid(params);
         // println!(
@@ -162,8 +169,6 @@ impl GridFmt for Boxed {
         }
         grid
     }
-    const EMPTY_LIST_INNER: &'static str = "□";
-    const BOX_LINES: bool = true;
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;
@@ -183,8 +188,6 @@ impl GridFmt for Boxed {
             shapes: (min_shape.clone(), max_shape.clone()),
         })
     }
-    const SUMMARY_MIN_ELEMS: usize = 1000;
-    const ALIGNMENT: ElemAlign = ElemAlign::DelimOrLeft(&[':', ' ']);
     fn soa_rows(arr: &Array<Self>) -> Option<Vec<(&EcoString, &Value)>> {
         if arr.rank() != 1 {
             return None;
@@ -209,7 +212,6 @@ impl GridFmt for Boxed {
         }
         Some(rows)
     }
-    const GRID_FMT_DELIMS: (char, char) = ('{', '}');
 }
 
 impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {

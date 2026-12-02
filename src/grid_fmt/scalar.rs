@@ -33,9 +33,7 @@ impl GridFmt for u8 {
         let mean = (sum as f64) / (elems.len() as f64);
         Some(Summary::range_mean((min, max), round_sig_dec(mean, 4)))
     }
-    fn alignment() -> ElemAlign {
-        ElemAlign::Right
-    }
+    const ALIGNMENT: ElemAlign = ElemAlign::Right;
 }
 
 impl GridFmt for f64 {
@@ -76,9 +74,7 @@ impl GridFmt for f64 {
             summary.nan_count,
         ))
     }
-    fn alignment() -> ElemAlign {
-        ElemAlign::DelimOrRight(&['.'])
-    }
+    const ALIGNMENT: ElemAlign = ElemAlign::DelimOrRight(&['.']);
 }
 
 struct MathConstant {
@@ -277,9 +273,7 @@ impl GridFmt for Complex {
             re
         }
     }
-    fn empty_list_inner() -> &'static str {
-        "ℂ"
-    }
+    const EMPTY_LIST_INNER: &'static str = "ℂ";
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;
@@ -348,15 +342,9 @@ impl GridFmt for crate::Multivector {
         }
         Grid::from_utf32(s)
     }
-    fn list_same_line() -> bool {
-        false
-    }
-    fn separation() -> usize {
-        2
-    }
-    fn summary_min_elems() -> usize {
-        100
-    }
+    const LIST_SAME_LINE: bool = false;
+    const SEPARATION: usize = 2;
+    const SUMMARY_MIN_ELEMS: usize = 100;
     fn summarize(mvs: &[Self]) -> Option<Summary> {
         let mut dims = Vec::new();
         let mut flavors = Vec::new();
@@ -397,18 +385,10 @@ impl GridFmt for char {
         s.insert(0, '@');
         Grid::from_utf32(s)
     }
-    fn format_delims() -> (&'static str, &'static str) {
-        ("", "")
-    }
-    fn separation() -> usize {
-        0
-    }
-    fn grid_fmt_delims() -> (char, char) {
-        ('"', '"')
-    }
-    fn compress_list_grid() -> bool {
-        true
-    }
+    const FORMAT_DELIMS: (&'static str, &'static str) = ("", "");
+    const SEPARATION: usize = 0;
+    const GRID_FMT_DELIMS: (char, char) = ('"', '"');
+    const COMPRESS_LIST_GRID: bool = true;
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;

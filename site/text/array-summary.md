@@ -39,9 +39,9 @@ The type characters are the same as those used by [validate](), which includes:
 &s÷⊸⧻
 ```
 
-## Multimap Format
+## Multiset Format
 
-In cases where an array has 5 or fewer unique values, a multimap format is used to show the unique values and how often they occur. This replaces what would usually be in the other information section of the summary.
+In cases where an array has 5 or fewer unique values, a "[multiset](https://en.wikipedia.org/wiki/Multiset)" format is used to show the unique values and how often they occur. This replaces what would usually be in the other information section of the summary.
 
 The format starts with the [deduplicate]() character showing all the *unique values* in sorted order, then continues with the [occurrences]() character showing the *number of occurences* of each respective value.
 
@@ -101,7 +101,7 @@ The categories include:
 ◡⊂
 ```
 
-If the array only has a few unique characters, it will use the multimap format.
+If the array only has a few unique characters, it will use the multiset format.
 
 ```uiua
 ↯1000"café"

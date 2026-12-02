@@ -319,7 +319,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                 }
 
                 let mut metagrid = fmt_array(&self.data, &layout_shape, params);
-                if !T::BOX_LINES {
+                if !T::BOX_LINES || (self.rank() == 1 && !params.multiline) {
                     add_spacing(&mut metagrid, &self.shape, T::SEPARATION);
                 }
                 metagrid
@@ -726,6 +726,14 @@ impl Line {
             _ => &[Line::OpenDouble, Line::CloseDouble],
         }
     }
+    fn trailing(n: usize) -> &'static [Line] {
+        match n {
+            0 => &[Line::OpenSingle],
+            1 => &[Line::OpenDouble],
+            2 => &[Line::OpenSingle, Line::ForceSingle],
+            _ => &[Line::OpenDouble, Line::ForceDouble],
+        }
+    }
     fn vert(&self) -> char {
         match self {
             Line::Single | Line::OpenSingle | Line::CloseSingle | Line::ForceSingle => '│',
@@ -738,35 +746,26 @@ impl Line {
             Line::Double | Line::OpenDouble | Line::CloseDouble | Line::ForceDouble => '═',
         }
     }
-    fn singleton(&self) -> &Self {
-        match self {
-            Line::Single => &Line::OpenSingle,
-            Line::CloseSingle => &Line::ForceSingle,
-            Line::Double => &Line::OpenDouble,
-            Line::CloseDouble => &Line::ForceDouble,
-            line => line,
-        }
-    }
     fn intersect(&self, column: Self) -> char {
         use Line::*;
         match (self, column) {
-            (Single, Single) | (ForceSingle, ForceSingle) => '┼',
-            (Single, Double) | (ForceSingle, ForceDouble) => '╫',
+            (Single, Single) => '┼',
+            (Single, Double) => '╫',
             (Single, OpenSingle) => '┤',
             (Single, CloseSingle) => '├',
             (Single, OpenDouble) => '╢',
             (Single, CloseDouble) => '╟',
-            (Double, Single) | (ForceDouble, ForceSingle) => '╪',
-            (Double, Double) | (ForceDouble, ForceDouble) => '╬',
+            (Double, Single) => '╪',
+            (Double, Double) => '╬',
             (Double, OpenSingle) => '╡',
             (Double, CloseSingle) => '╞',
             (Double, OpenDouble) => '╣',
             (Double, CloseDouble) => '╠',
             (OpenSingle, Single) => '┴',
             (OpenSingle, Double) => '╨',
-            (OpenSingle, OpenSingle) => '┘',
+            (OpenSingle, OpenSingle) | (ForceSingle, ForceSingle) => '┘',
             (OpenSingle, CloseSingle) => '└',
-            (OpenSingle, OpenDouble) => '╜',
+            (OpenSingle, OpenDouble) | (ForceSingle, ForceDouble) => '╜',
             (OpenSingle, CloseDouble) => '╙',
             (CloseSingle, Single) => '┬',
             (CloseSingle, Double) => '╥',
@@ -776,9 +775,9 @@ impl Line {
             (CloseSingle, CloseDouble) => '╓',
             (OpenDouble, Single) => '╧',
             (OpenDouble, Double) => '╩',
-            (OpenDouble, OpenSingle) => '╛',
+            (OpenDouble, OpenSingle) | (ForceDouble, ForceSingle) => '╛',
             (OpenDouble, CloseSingle) => '╘',
-            (OpenDouble, OpenDouble) => '╝',
+            (OpenDouble, OpenDouble) | (ForceDouble, ForceDouble) => '╝',
             (OpenDouble, CloseDouble) => '╚',
             (CloseDouble, Single) => '╤',
             (CloseDouble, Double) => '╦',
@@ -807,7 +806,7 @@ fn synthesize_grid(
     is_map: bool,
     is_soa: bool,
     box_lines: bool,
-    _multiline: bool,
+    multiline: bool,
 ) -> Grid {
     assert!(metagrid.is_rectangular());
     let metagrid_height = metagrid.len_0();
@@ -823,25 +822,50 @@ fn synthesize_grid(
     }
     assert!(metagrid.is_meta_rectangular());
 
-    if box_lines && !is_map {
-        let include_trailing_line = shape.ends_with(&[1]);
+    if box_lines && !is_map && (shape.len() > 1 || multiline) {
+        // If the outermost axis (in each direction) has length 1,
+        // it gets a trailing gridline to disambiguate.
+        let trailing_divider = |parity| {
+            let axes = shape.iter().rev().skip(parity).step_by(2);
+            if axes.clone().last() == Some(&1) {
+                Line::trailing(axes.count() - 1)
+            } else {
+                &[]
+            }
+        };
+
+        let (width, height) = (metagrid.len_1(), metagrid.len_0());
 
         if !is_soa {
             // Add rank dividers between every column
-            let intersections = metagrid.add_column_dividers(include_trailing_line, |x| {
-                Line::set(count_dividers(x - 1, shape, 0))
-            });
+            let col_spacing = |x| {
+                if x == width {
+                    trailing_divider(0)
+                } else {
+                    Line::set(count_dividers(x - 1, shape, 0))
+                }
+            };
             // Add rank dividers between every row
-            metagrid.add_row_dividers(&intersections, |y| {
-                Line::set(count_dividers(y - 1, shape, 0))
-            });
+            let row_spacing = |y| {
+                if y == height {
+                    trailing_divider(1)
+                } else {
+                    Line::set(count_dividers(y - 1, shape, 1))
+                }
+            };
+            metagrid.add_dividers(col_spacing, row_spacing);
         } else {
             // Add single-line dividers between every column
-            let intersections =
-                metagrid.add_column_dividers(include_trailing_line, |_| &[Line::Single]);
+            let col_spacing = |x| {
+                if x == width {
+                    trailing_divider(0)
+                } else {
+                    &[Line::Single]
+                }
+            };
             // Add a single-line divider after the FIRST row (the labels)
-            let f = |y: usize| -> &[Line] { if y == 1 { &[Line::Single] } else { &[] } };
-            metagrid.add_row_dividers(&intersections, f);
+            let row_spacing = |y| if y == 1 { &[Line::Single][..] } else { &[] };
+            metagrid.add_dividers(col_spacing, row_spacing);
         }
     }
 

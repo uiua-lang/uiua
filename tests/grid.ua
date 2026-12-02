@@ -59,6 +59,19 @@ Unique!(
 Diff     ← °Lines ⍚$"_:\n_" {"Input" "Expected" "Got"} □₃ ⊓repr˜∩(°Lines ≡$"\"_\"")
 Snapshot ← ⊃Diff⋅≍ ⟜⊓prettyLines
 
+$ {[5]}
+⍤Snapshot {[5]}
+
+$ {[1 2] [3 4] 5 6 7}
+⍤Snapshot {1_2 3_4 5 6 7}
+
+$ ┌─
+$   □[e]│{[e]}│e││e║│e║│e│││e│││e║║│e║║
+$       │     │─┘│─╜│═╝│═╛││─┘││─╜║│═╝║
+$       │     │  │  │  │   │──┘│──╜│══╝
+$                                       ┘
+⍤Snapshot ⍚(˜⍥¤ □¤e)⇡9
+
 # SoA
 
 $ ┌─

@@ -321,15 +321,28 @@ impl Metagrid<char> {
         }
     }
 
+    pub(super) fn add_dividers(
+        &mut self,
+        col_spacing_fn: impl Fn(usize) -> &'static [Line],
+        row_spacing_fn: impl Fn(usize) -> &'static [Line],
+    ) {
+        let intersections = self.add_column_dividers(col_spacing_fn);
+        assert!(self.is_meta_rectangular());
+        self.add_row_dividers(&intersections, row_spacing_fn);
+    }
+
     pub(super) fn add_column_dividers(
         &mut self,
-        include_trailing_line: bool,
         spacing_fn: impl Fn(usize) -> &'static [Line],
     ) -> Vec<&'static [Line]> {
         let mut intersections: Vec<&[Line]> = vec![&[]; self.len_1()];
 
-        for x in (1..self.len_1()).rev() {
+        for x in (1..=self.len_1()).rev() {
             let col_lines = spacing_fn(x);
+            if col_lines.is_empty() {
+                continue;
+            }
+
             let col_divider: Vec<char> = col_lines.iter().map(|l| l.vert()).collect();
 
             for meta_row in self.rows_mut() {
@@ -338,18 +351,6 @@ impl Metagrid<char> {
             }
             intersections.insert(x, col_lines);
         }
-
-        // Weird disambiguating line for degenerate shapes
-        if include_trailing_line {
-            let col_divider = Line::Single.vert();
-            for meta_row in self.rows_mut() {
-                let row_height = meta_row[0].len_0();
-                meta_row.push(Grid::from_scalar_shape(col_divider, (row_height, 1)));
-            }
-            intersections.push(&[Line::OpenSingle]);
-        }
-
-        assert!(self.is_meta_rectangular());
 
         intersections
     }
@@ -361,7 +362,7 @@ impl Metagrid<char> {
     ) {
         let col_widths = self.0[0].iter().map(Grid::len_1).collect::<Vec<_>>();
 
-        for y in (1..self.len_0()).rev() {
+        for y in (1..=self.len_0()).rev() {
             let row_lines = spacing_fn(y);
             if row_lines.is_empty() {
                 continue;

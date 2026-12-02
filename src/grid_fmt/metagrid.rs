@@ -369,21 +369,18 @@ impl Metagrid<char> {
                 .iter()
                 .zip(&col_widths)
                 .map(|(&col_lines, &col_width)| {
-                    row_lines
-                        .iter()
-                        .map(|row_line| {
-                            if col_lines.is_empty() {
-                                vec![row_line.horiz(); col_width]
-                            } else {
-                                col_lines
-                                    .iter()
-                                    .map(|col_line| row_line.intersect(*col_line))
-                                    .collect()
-                            }
-                        })
-                        .collect()
+                    row_lines.iter().map(move |row_line| {
+                        if col_lines.is_empty() {
+                            vec![row_line.horiz(); col_width]
+                        } else {
+                            col_lines
+                                .iter()
+                                .map(|col_line| row_line.intersect(*col_line))
+                                .collect()
+                        }
+                    })
                 })
-                .map(Grid)
+                .map(|iter| Grid(iter.collect()))
                 .collect();
 
             self.0.insert(y, row_divider);

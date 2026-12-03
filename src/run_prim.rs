@@ -143,12 +143,7 @@ pub fn run_prim_func(prim: &Primitive, env: &mut Uiua) -> UiuaResult {
         Primitive::MemberOf => env.dyadic_rr_env(Value::memberof)?,
         Primitive::Find => env.dyadic_rr_env(Value::find)?,
         Primitive::Mask => env.dyadic_rr_env(Value::mask)?,
-        Primitive::IndexIn => {
-            let a = env.pop(1)?;
-            let b = env.pop(2)?;
-            let res = b.index_of(&a, env)?;
-            env.push(res);
-        }
+        Primitive::IndexIn => env.dyadic_rr_env(Value::index_in)?,
         Primitive::Box => {
             let val = env.pop(1)?;
             val.validate_boxable(env)?;
@@ -1074,7 +1069,7 @@ impl ImplPrimitive {
                 env.push(max_rank);
             }
             ImplPrimitive::SetSign => env.dyadic_oo_env(Value::set_sign)?,
-            ImplPrimitive::IndexOf => env.dyadic_rr_env(Value::index_of)?,
+            ImplPrimitive::IndexOf => env.dyadic_rr_env(|a, b, env| b.index_in(a, env))?,
             // Optimizations
             ImplPrimitive::AbsComplex => env.dyadic_oo_env(Value::abs_complex)?,
             ImplPrimitive::SquareAbs => env.monadic_env(Value::square_abs)?,

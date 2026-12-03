@@ -1,11 +1,9 @@
 //! Code for dyadic search functions
 
-use std::{
-    cmp::Ordering,
-    collections::{HashMap, HashSet},
-};
+use std::{cell::LazyCell, cmp::Ordering};
 
 use ecow::{EcoVec, eco_vec};
+use rapidhash::{HashMapExt, HashSetExt, RapidHashMap, RapidHashSet};
 
 use crate::{
     Shape, Uiua, UiuaResult,
@@ -24,7 +22,22 @@ impl Value {
         self.generic_bin_ref(
             elems,
             |a, b| a.memberof(b, env).map(Into::into),
-            |a, b| a.memberof(b, env).map(Into::into),
+            |a, b| {
+                if a.rank() == 1 && b.rank() > 0 {
+                    // Haystack is a byte vector
+                    let mut map = [false; 256];
+                    for &byte in &a.data {
+                        map[byte as usize] = true;
+                    }
+                    let data: EcoVec<u8> = (b.data.iter())
+                        .map(|&byte| map[byte as usize] as u8)
+                        .collect();
+                    let mut arr = Array::new(b.shape.clone(), data);
+                    arr.meta.flags.insert(ArrayFlags::BOOLEAN);
+                    return Ok(arr.into());
+                }
+                a.memberof(b, env).map(Into::into)
+            },
             |a, b| a.memberof(b, env).map(Into::into),
             |a, b| a.memberof(b, env).map(Into::into),
             |a, b| a.memberof(b, env).map(Into::into),
@@ -41,84 +54,98 @@ impl Value {
 
 impl<T: ArrayValue> Array<T> {
     /// Check which rows of another array are `member`s of this one
-    pub fn memberof(&self, elems: &Self, env: &Uiua) -> UiuaResult<Array<u8>> {
+    pub fn memberof(&self, elems: &Self, _env: &Uiua) -> UiuaResult<Array<u8>> {
         let of = self;
-        let mut arr = match elems.rank().cmp(&of.rank()) {
-            Ordering::Equal => {
-                let has_wildcard =
-                    elems.data.iter().any(T::has_wildcard) || of.data.iter().any(T::has_wildcard);
-                let mut result_data = EcoVec::with_capacity(elems.row_count());
-                if has_wildcard {
-                    for elem in elems.row_slices() {
-                        let is_member = of
-                            .row_slices()
-                            .any(|row| ArrayCmpSlice(row) == ArrayCmpSlice(elem));
-                        result_data.push(is_member as u8);
-                    }
-                } else {
-                    let mut members = HashSet::with_capacity(of.row_count());
-                    for of in of.row_slices() {
-                        members.insert(ArrayCmpSlice(of));
-                    }
-                    for elem in elems.row_slices() {
-                        let is_member = members.contains(&ArrayCmpSlice(elem));
-                        result_data.push(is_member as u8);
-                    }
-                }
-                let shape: Shape = elems.shape.iter().cloned().take(1).collect();
-                Array::new(shape, result_data)
+        let mut arr = if elems.rank() < of.rank() {
+            let depth = of.rank() - elems.rank() - 1;
+            let mut shape = Shape::from(&of.shape[..depth]);
+            if !of.shape.ends_with(&elems.shape) {
+                let data = eco_vec![0; shape.elements()];
+                return Ok(Array::new(shape, data));
             }
-            Ordering::Greater => {
-                if elems.row_count() == 0 {
-                    return Ok(Array::new(elems.shape.clone(), EcoVec::new()));
-                }
-                let mut rows = Vec::with_capacity(elems.row_count());
-                for elem in elems.rows() {
-                    rows.push(of.memberof(&elem, env)?);
-                }
-                Array::from_row_arrays(rows, env)?
+            // Empty search groups stop at the first empty outer axis.
+            if let Some(axis) = shape.iter().position(|&dim| dim == 0) {
+                shape.truncate(axis + 1);
             }
-            Ordering::Less => {
-                if !of.shape.ends_with(&elems.shape) {
-                    let shape = Shape::from(&of.shape[..of.shape.len() - elems.shape.len() - 1]);
-                    let data = eco_vec![0; shape.elements()];
-                    return Ok(Array::new(shape, data));
-                }
-                if of.rank() - elems.rank() == 1 {
-                    if of.meta.is_sorted_up() {
-                        // Binary search
-                        if of.row_count() == 0 {
-                            return Ok(false.into());
-                        }
-                        let elems_slice = ArrayCmpSlice(elems.data.as_slice());
-                        let mut l = 0;
-                        let mut r = of.row_count().saturating_sub(1);
-                        let mut found = false;
-                        while l <= r {
-                            let mid = l + (r - l) / 2;
-                            match ArrayCmpSlice(of.row_slice(mid)).cmp(&elems_slice) {
-                                Ordering::Equal => {
-                                    found = true;
-                                    break;
-                                }
-                                Ordering::Less => l = mid + 1,
-                                Ordering::Greater if mid == 0 => break,
-                                Ordering::Greater => r = mid - 1,
+            let row_count = of.shape[depth];
+            let row_len = elems.element_count();
+            let sorted = depth == 0 && of.meta.is_sorted_up();
+            let elems_slice = ArrayCmpSlice(elems.data.as_slice());
+            let mut data = EcoVec::with_capacity(shape.elements());
+            for group in 0..shape.elements() {
+                let start = group * row_count * row_len;
+                let row = |i| &of.data[start + i * row_len..start + (i + 1) * row_len];
+                let found = if sorted && row_count > 0 {
+                    // Binary search
+                    let mut l = 0;
+                    let mut r = row_count - 1;
+                    let mut found = false;
+                    while l <= r {
+                        let mid = l + (r - l) / 2;
+                        match ArrayCmpSlice(row(mid)).cmp(&elems_slice) {
+                            Ordering::Equal => {
+                                found = true;
+                                break;
                             }
+                            Ordering::Less => l = mid + 1,
+                            Ordering::Greater if mid == 0 => break,
+                            Ordering::Greater => r = mid - 1,
                         }
-                        found.into()
-                    } else {
-                        // Linear search
-                        of.rows().any(|r| *elems == r).into()
                     }
+                    found
                 } else {
-                    let mut rows = Vec::with_capacity(of.row_count());
-                    for of in of.rows() {
-                        rows.push(of.memberof(elems, env)?);
-                    }
-                    Array::from_row_arrays(rows, env)?
+                    // Linear search
+                    elems.meta.map_keys.is_none()
+                        && elems.meta.pointer.is_none()
+                        && (0..row_count).any(|i| ArrayCmpSlice(row(i)) == elems_slice)
+                };
+                data.push(found as u8);
+            }
+            Array::new(shape, data)
+        } else {
+            // Empty outer axes retain the full shape
+            if elems.shape[..elems.rank() - of.rank()].contains(&0) {
+                return Ok(Array::new(elems.shape.clone(), EcoVec::new()));
+            }
+            let shape = Shape::from(&elems.shape[..elems.rank() - of.rank().saturating_sub(1)]);
+            let row_len: usize = elems.shape[shape.len()..].iter().product();
+            let elem_rows =
+                (0..shape.elements()).map(|i| &elems.data[i * row_len..(i + 1) * row_len]);
+            let elems_have_wildcard = elems.data.iter().any(T::has_wildcard);
+            let of_has_wildcard = LazyCell::new(|| of.data.iter().any(T::has_wildcard));
+            let members = LazyCell::new(|| {
+                let mut members = RapidHashSet::with_capacity(of.row_count());
+                for row in of.row_slices() {
+                    members.insert(ArrayCmpSlice(row));
+                }
+                members
+            });
+            let mut result_data = EcoVec::with_capacity(shape.elements());
+            if elems_have_wildcard {
+                for elem in elem_rows {
+                    let is_member = if elem.iter().any(T::has_wildcard) || *of_has_wildcard {
+                        of.row_slices()
+                            .any(|row| ArrayCmpSlice(row) == ArrayCmpSlice(elem))
+                    } else {
+                        members.contains(&ArrayCmpSlice(elem))
+                    };
+                    result_data.push(is_member as u8);
+                }
+            } else if *of_has_wildcard {
+                for elem in elem_rows {
+                    let is_member = of
+                        .row_slices()
+                        .any(|row| ArrayCmpSlice(row) == ArrayCmpSlice(elem));
+                    result_data.push(is_member as u8);
+                }
+            } else {
+                let members = &*members;
+                for elem in elem_rows {
+                    let is_member = members.contains(&ArrayCmpSlice(elem));
+                    result_data.push(is_member as u8);
                 }
             }
+            Array::new(shape, result_data)
         };
         arr.meta.flags.insert(ArrayFlags::BOOLEAN);
         Ok(arr)
@@ -126,15 +153,31 @@ impl<T: ArrayValue> Array<T> {
 }
 
 impl Value {
-    /// Get the `index of` the rows of this value in another
-    pub fn index_of(&self, haystack: &Value, env: &Uiua) -> UiuaResult<Value> {
+    /// Get the `index in` the rows of this value in another
+    pub fn index_in(&self, haystack: &Value, env: &Uiua) -> UiuaResult<Value> {
         self.generic_bin_ref(
             haystack,
-            |a, b| a.index_of(b, env).map(Into::into),
-            |a, b| a.index_of(b, env).map(Into::into),
-            |a, b| a.index_of(b, env).map(Into::into),
-            |a, b| a.index_of(b, env).map(Into::into),
-            |a, b| a.index_of(b, env).map(Into::into),
+            |a, b| a.index_in(b, env).map(Into::into),
+            |a, b| {
+                if a.rank() == 1 && b.rank() > 0 {
+                    // Haystack is a byte vector
+                    let mut map = [None::<usize>; 256];
+                    for (i, &byte) in a.data.iter().enumerate() {
+                        map[byte as usize].get_or_insert(i);
+                    }
+                    let default = (env.ctx().scalar_fill::<f64>())
+                        .map(|fv| fv.value)
+                        .unwrap_or(a.row_count() as f64);
+                    let data: EcoVec<f64> = (b.data.iter())
+                        .map(|&byte| map[byte as usize].map_or(default, |i| i as f64))
+                        .collect();
+                    return Ok(Array::new(b.shape.clone(), data).into());
+                }
+                a.index_in(b, env).map(Into::into)
+            },
+            |a, b| a.index_in(b, env).map(Into::into),
+            |a, b| a.index_in(b, env).map(Into::into),
+            |a, b| a.index_in(b, env).map(Into::into),
             |a, b| {
                 env.error(format!(
                     "Cannot look for indices of {} array in {} array",
@@ -149,106 +192,111 @@ impl Value {
 impl<T: ArrayValue> Array<T> {
     /// Get the `index of` the rows of this array in another
     #[allow(clippy::mut_range_bound)]
-    pub fn index_of(&self, haystack: &Array<T>, env: &Uiua) -> UiuaResult<Array<f64>> {
-        let needle = self;
-        let default = env
-            .ctx()
-            .scalar_fill::<f64>()
-            .map(|fv| fv.value)
-            .unwrap_or(haystack.row_count() as f64);
-        Ok(match needle.rank().cmp(&haystack.rank()) {
-            Ordering::Equal => {
-                let has_wildcard = needle.data.iter().any(T::has_wildcard)
-                    || haystack.data.iter().any(T::has_wildcard);
-                let mut result_data = EcoVec::with_capacity(needle.row_count());
-                if has_wildcard {
-                    for elem in needle.row_slices() {
-                        let index = (haystack.row_slices())
-                            .position(|row| ArrayCmpSlice(row) == ArrayCmpSlice(elem))
-                            .map(|i| i as f64)
-                            .unwrap_or(default);
-                        result_data.push(index);
-                    }
-                } else {
-                    let mut cache = HashMap::with_capacity(haystack.row_count());
-                    let mut next = 0;
-                    'needle: for elem in needle.row_slices() {
-                        let elem_key = ArrayCmpSlice(elem);
-                        if let Some(i) = cache.get(&elem_key) {
-                            result_data.push(*i as f64);
+    pub fn index_in(&self, needle: &Array<T>, env: &Uiua) -> UiuaResult<Array<f64>> {
+        let haystack = self;
+        let fill = (env.ctx().scalar_fill::<f64>()).map(|fv| fv.value).ok();
+        Ok(if needle.rank() < haystack.rank() {
+            let depth = haystack.rank() - needle.rank() - 1;
+            let mut shape = Shape::from(&haystack.shape[..depth]);
+            if !haystack.shape.ends_with(&needle.shape) {
+                let data = eco_vec![haystack.row_count() as f64; shape.elements()];
+                return Ok(Array::new(shape, data));
+            }
+            // Empty search groups stop at the first empty outer axis.
+            if let Some(axis) = shape.iter().position(|&dim| dim == 0) {
+                shape.truncate(axis + 1);
+            }
+            let row_count = haystack.shape[depth];
+            let row_len = needle.element_count();
+            let default = fill.unwrap_or(row_count as f64);
+            let sorted = depth == 0 && haystack.meta.is_sorted_up();
+            let needle_slice = ArrayCmpSlice(needle.data.as_slice());
+            let mut data = EcoVec::with_capacity(shape.elements());
+            for group in 0..shape.elements() {
+                let start = group * row_count * row_len;
+                let row = |i| &haystack.data[start + i * row_len..start + (i + 1) * row_len];
+                let index = if sorted {
+                    // Binary search
+                    let mut l = 0;
+                    let mut r = row_count;
+                    while l < r {
+                        let mid = l + (r - l) / 2;
+                        if ArrayCmpSlice(row(mid)) < needle_slice {
+                            l = mid + 1;
                         } else {
-                            for i in next..haystack.row_count() {
-                                let of_key = ArrayCmpSlice(haystack.row_slice(i));
-                                cache.entry(of_key).or_insert(i);
-                                if of_key == elem_key {
-                                    result_data.push(i as f64);
-                                    next = i + 1;
-                                    continue 'needle;
-                                }
-                            }
-                            result_data.push(default);
+                            r = mid;
                         }
                     }
-                }
-                let shape: Shape = needle.shape.iter().take(1).copied().collect();
-                Array::new(shape, result_data)
-            }
-            Ordering::Greater => {
-                if needle.row_count() == 0 {
-                    return Ok(Array::new(needle.shape.clone(), EcoVec::new()));
-                }
-                let mut rows = Vec::with_capacity(needle.row_count());
-                for elem in needle.rows() {
-                    rows.push(elem.index_of(haystack, env)?);
-                }
-                Array::from_row_arrays(rows, env)?
-            }
-            Ordering::Less => {
-                if !haystack.shape.ends_with(&needle.shape) {
-                    let shape = Shape::from(
-                        &haystack.shape[..haystack.shape.len() - needle.shape.len() - 1],
-                    );
-                    let elem = haystack.shape.row_count() as f64;
-                    let data = eco_vec![elem; shape.elements()];
-                    return Ok(Array::new(shape, data));
-                }
-                if haystack.rank() - needle.rank() == 1 {
-                    if haystack.meta.is_sorted_up() {
-                        // Binary search
-                        let needle_slice = ArrayCmpSlice(needle.data.as_slice());
-                        let mut l = 0;
-                        let mut r = haystack.row_count();
-                        while l < r {
-                            let mid = l + (r - l) / 2;
-                            if ArrayCmpSlice(haystack.row_slice(mid)) < needle_slice {
-                                l = mid + 1;
-                            } else {
-                                r = mid;
-                            }
-                        }
-                        let found = l < haystack.row_count()
-                            && ArrayCmpSlice(haystack.row_slice(l)) == needle_slice;
-                        if found { l as f64 } else { default }.into()
-                    } else {
-                        // Linear search
-                        (haystack
-                            .row_slices()
-                            .position(|r| {
-                                r.len() == needle.data.len()
-                                    && r.iter().zip(&needle.data).all(|(a, b)| a.array_eq(b))
-                            })
-                            .map(|i| i as f64)
-                            .unwrap_or(default))
-                        .into()
-                    }
+                    (l < row_count && ArrayCmpSlice(row(l)) == needle_slice).then_some(l)
                 } else {
-                    let mut rows = Vec::with_capacity(haystack.row_count());
-                    for of in haystack.rows() {
-                        rows.push(needle.index_of(&of, env)?);
+                    // Linear search
+                    (0..row_count).position(|i| ArrayCmpSlice(row(i)) == needle_slice)
+                };
+                data.push(index.map_or(default, |i| i as f64));
+            }
+            Array::new(shape, data)
+        } else {
+            let default = fill.unwrap_or(haystack.row_count() as f64);
+            // Empty outer axes retain the full shape
+            if needle.shape[..needle.rank() - haystack.rank()].contains(&0) {
+                return Ok(Array::new(needle.shape.clone(), EcoVec::new()));
+            }
+            let shape =
+                Shape::from(&needle.shape[..needle.rank() - haystack.rank().saturating_sub(1)]);
+            let row_len: usize = needle.shape[shape.len()..].iter().product();
+            let needle_rows =
+                (0..shape.elements()).map(|i| &needle.data[i * row_len..(i + 1) * row_len]);
+            let needle_has_wildcard = needle.data.iter().any(T::has_wildcard);
+            let haystack_has_wildcard = LazyCell::new(|| haystack.data.iter().any(T::has_wildcard));
+            let mut result_data = EcoVec::with_capacity(shape.elements());
+            if !needle_has_wildcard && *haystack_has_wildcard {
+                for elem in needle_rows {
+                    let index = (haystack.row_slices())
+                        .position(|row| ArrayCmpSlice(row) == ArrayCmpSlice(elem))
+                        .map(|i| i as f64)
+                        .unwrap_or(default);
+                    result_data.push(index);
+                }
+            } else {
+                let mut cache = RapidHashMap::with_capacity(if needle_has_wildcard {
+                    0
+                } else {
+                    haystack.row_count()
+                });
+                let mut next = 0;
+                'needle: for elem in needle_rows {
+                    let elem_key = ArrayCmpSlice(elem);
+                    if needle_has_wildcard {
+                        if elem.iter().any(T::has_wildcard) || *haystack_has_wildcard {
+                            let index = haystack
+                                .row_slices()
+                                .position(|row| ArrayCmpSlice(row) == elem_key)
+                                .map_or(default, |i| i as f64);
+                            result_data.push(index);
+                            continue;
+                        }
+                        if cache.capacity() == 0 {
+                            cache.reserve(haystack.row_count());
+                        }
                     }
-                    Array::from_row_arrays(rows, env)?
+                    if let Some(i) = cache.get(&elem_key) {
+                        result_data.push(*i as f64);
+                    } else {
+                        for i in next..haystack.row_count() {
+                            let of_key = ArrayCmpSlice(haystack.row_slice(i));
+                            cache.entry(of_key).or_insert(i);
+                            if of_key == elem_key {
+                                result_data.push(i as f64);
+                                next = i + 1;
+                                continue 'needle;
+                            }
+                        }
+                        next = haystack.row_count();
+                        result_data.push(default);
+                    }
                 }
             }
+            Array::new(shape, result_data)
         })
     }
 }

@@ -77,7 +77,8 @@ pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                     let arg_bottom = env.stack_height();
                     let mut start = 0;
                     // Handle left padding for right side
-                    if let Some(fill) = &fill
+                    if offset > 0
+                        && let Some(fill) = &fill
                         && let SubSide::Right = side
                     {
                         for _ in 0..n - offset {

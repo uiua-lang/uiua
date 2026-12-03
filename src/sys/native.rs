@@ -55,7 +55,7 @@ struct GlobalNativeSys {
     colored_errors: DashMap<String, String>,
     #[cfg(feature = "ffi")]
     ffi: crate::FfiState,
-    #[cfg(all(feature = "gif", feature = "invoke"))]
+    #[cfg(all(any(feature = "gif", feature = "apng"), feature = "invoke"))]
     gifs_child: parking_lot::Mutex<Option<Child>>,
 }
 
@@ -232,7 +232,7 @@ impl Default for GlobalNativeSys {
             colored_errors: DashMap::new(),
             #[cfg(feature = "ffi")]
             ffi: Default::default(),
-            #[cfg(all(feature = "gif", feature = "invoke"))]
+            #[cfg(all(any(feature = "gif", feature = "apng"), feature = "invoke"))]
             gifs_child: parking_lot::Mutex::new(None),
         }
     }

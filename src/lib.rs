@@ -126,6 +126,7 @@ The `uiua` crate has the following noteable feature flags:
     - `regex`: Enables the `regex` function
     - `image`: Enables image encoding and decoding
     - `gif`: Enables GIF encoding and decoding
+    - `apng`: Enables APNG encoding and decoding
     - `audio_encode`: Enables audio encoding and decoding
 - `native_sys`: Enables the [`NativeSys`] backend. This is the default backend used by the interpreter.
 - `audio`: Enables audio features in the [`NativeSys`] backend.

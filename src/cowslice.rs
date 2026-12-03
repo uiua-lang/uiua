@@ -63,6 +63,11 @@ impl<T> CowSlice<T> {
     pub fn len(&self) -> usize {
         self.end as usize - self.start as usize
     }
+    /// Returns `true` if the slice contains no elements.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
     /// Whether no other `CowSlice` is pointing to the same backing allocation.
     ///
     /// This takes a mutable reference because only callers with ownership

@@ -1187,26 +1187,39 @@ pub(crate) fn apng_bytes_to_value(_bytes: &[u8]) -> Result<(f64, Value), String>
 }
 
 #[cfg(feature = "apng")]
-pub(crate) fn apng_bytes_to_value(bytes: &[u8]) -> Result<(f64, Value), png::DecodingError> {
-    use png::Decoder;
-    let mut reader = Decoder::new(bytes).read_info()?;
-    let info = reader.info();
-    let (width, height) = (info.width as usize, info.height as usize);
-    let bytes_per_pixel = info.bytes_per_pixel();
-    let frame_count = info
-        .animation_control()
-        .map_or(1, |ac| ac.num_frames as usize);
-    let frame_rate =
-        (info.frame_control()).map_or(24.0, |fc| fc.delay_den as f64 / fc.delay_num as f64);
-    let frame_size = width * height * bytes_per_pixel;
-    let mut data = vec![0; frame_count * frame_size];
-    for i in 0..frame_count {
-        reader.next_frame(&mut data[i * frame_size..][..frame_size])?;
+pub(crate) fn apng_bytes_to_value(bytes: &[u8]) -> image::ImageResult<(f64, Value)> {
+    use image::{AnimationDecoder, ImageDecoder, codecs::png::PngDecoder};
+    use std::io::{Cursor, Error, ErrorKind};
+
+    let decoder = PngDecoder::new(Cursor::new(bytes))?;
+    let (width, height) = decoder.dimensions();
+    // Keep accepting ordinary PNGs as single-frame animations.
+    if !decoder.is_apng()? {
+        let image = DynamicImage::from_decoder(decoder)?.into_rgba8();
+        let data = image.as_raw().iter().map(|b| *b as f64 / 255.0);
+        let arr = Array::new(
+            [1, height as usize, width as usize, 4],
+            data.collect::<EcoVec<_>>(),
+        );
+        return Ok((24.0, arr.into()));
     }
-    let data = (data.into_iter())
-        .map(|f| f as f64 / 255.0)
-        .collect::<EcoVec<_>>();
-    let arr = Array::new([frame_count, height, width, bytes_per_pixel], data);
+    let mut data: crate::cowslice::CowSlice<f64> = Default::default();
+    let mut frame_count = 0;
+    let mut delay_sum = 0.0;
+    // The compositor resolves frame rectangles, palettes, blending, and disposal,
+    // and excludes any default image that is not part of the animation.
+    for frame in decoder.apng()?.into_frames() {
+        let frame = frame?;
+        let (numer, denom) = frame.delay().numer_denom_ms();
+        delay_sum += numer as f64 / denom as f64 / 1000.0;
+        data.extend(frame.buffer().as_raw().iter().map(|b| *b as f64 / 255.0));
+        frame_count += 1;
+    }
+    if frame_count == 0 {
+        return Err(Error::new(ErrorKind::InvalidData, "APNG contains no frames").into());
+    }
+    let frame_rate = frame_count as f64 / delay_sum;
+    let arr = Array::new([frame_count, height as usize, width as usize, 4], data);
     Ok((frame_rate, arr.into()))
 }
 

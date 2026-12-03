@@ -1095,7 +1095,7 @@ pub fn gif_bytes_to_value(_bytes: &[u8]) -> Result<(f64, Value), String> {
 #[doc(hidden)]
 #[cfg(feature = "gif")]
 pub fn gif_bytes_to_value(bytes: &[u8]) -> Result<(f64, Value), String> {
-    gif_bytes_to_value_impl(bytes, gif::ColorOutput::RGBA).map_err(|e| e.to_string())
+    gif_bytes_to_value_impl(bytes, false).map_err(|e| e.to_string())
 }
 
 #[cfg(not(feature = "gif"))]
@@ -1105,113 +1105,44 @@ pub(crate) fn gif_bytes_to_value_gray(_bytes: &[u8]) -> Result<(f64, Value), Str
 
 #[cfg(feature = "gif")]
 pub(crate) fn gif_bytes_to_value_gray(bytes: &[u8]) -> Result<(f64, Value), String> {
-    gif_bytes_to_value_impl(bytes, gif::ColorOutput::Indexed).map_err(|e| e.to_string())
+    gif_bytes_to_value_impl(bytes, true).map_err(|e| e.to_string())
 }
 
 #[doc(hidden)]
 #[cfg(feature = "gif")]
-pub fn gif_bytes_to_value_impl(
-    bytes: &[u8],
-    mode: gif::ColorOutput,
-) -> Result<(f64, Value), gif::DecodingError> {
-    let mut decoder = gif::DecodeOptions::new();
-    decoder.set_color_output(mode);
-    let mut decoder = decoder.read_info(bytes)?;
-    let first_frame = decoder.read_next_frame()?.ok_or_else(|| {
-        std::io::Error::new(std::io::ErrorKind::InvalidData, "GIF contains no frames")
-    })?;
-    let gif_width = (first_frame.left + first_frame.width) as usize;
-    let gif_height = (first_frame.top + first_frame.height) as usize;
+pub fn gif_bytes_to_value_impl(bytes: &[u8], grayscale: bool) -> image::ImageResult<(f64, Value)> {
+    use image::{AnimationDecoder, ImageDecoder, codecs::gif::GifDecoder};
+    use std::io::{Cursor, Error, ErrorKind};
+
+    // Decode complete RGBA frames so palettes, transparency, offsets, and disposal
+    // are resolved before converting pixels to array values.
+    let decoder = GifDecoder::new(Cursor::new(bytes))?;
+    let (gif_width, gif_height) = decoder.dimensions();
     if gif_width == 0 || gif_height == 0 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "GIF has no image dimensions",
-        )
-        .into());
+        return Err(Error::new(ErrorKind::InvalidData, "GIF has no image dimensions").into());
     }
     let mut data: crate::cowslice::CowSlice<f64> = Default::default();
-    let mut frame_count = 1;
-    let mut delay_sum = first_frame.delay as f64 / 100.0;
-    // Init frame data with the first frame
-    let mut frame_data = first_frame.buffer.to_vec();
-    let channels = match mode {
-        gif::ColorOutput::RGBA => 4,
-        gif::ColorOutput::Indexed => 1,
-    };
-    if frame_data.len() != gif_width * gif_height * channels {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "GIF frame data does not match its dimensions",
-        )
-        .into());
-    }
-    match mode {
-        gif::ColorOutput::RGBA => data.extend(frame_data.iter().map(|b| *b as f64 / 255.0)),
-        gif::ColorOutput::Indexed => data.extend(frame_data.iter().map(|b| *b as f64)),
-    }
-    // Loop through the rest of the frames
-    while let Some(frame) = decoder.read_next_frame()? {
-        let frame_width = frame.width as usize;
-        let frame_height = frame.height as usize;
-        if frame.buffer.len() != frame_width * frame_height * channels {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "GIF frame data does not match its dimensions",
-            )
-            .into());
-        }
-        // Some frames may have different dimensions than the GIF
-        if frame_width == gif_width && frame_height == gif_height {
-            if frame.dispose == gif::DisposalMethod::Keep && mode == gif::ColorOutput::RGBA {
-                for (data_pixel, frame_pixel) in (frame_data.as_chunks_mut::<4>().0.iter_mut())
-                    .zip(frame.buffer.as_chunks::<4>().0)
-                {
-                    if frame_pixel[3] > 0 {
-                        data_pixel.copy_from_slice(frame_pixel);
-                    }
-                }
-            } else {
-                frame_data.copy_from_slice(&frame.buffer);
-            }
+    let mut frame_count = 0;
+    let mut delay_sum = 0.0;
+    for frame in decoder.into_frames() {
+        let frame = frame?;
+        let (numer, denom) = frame.delay().numer_denom_ms();
+        delay_sum += numer as f64 / denom as f64 / 1000.0;
+        if grayscale {
+            let gray = DynamicImage::ImageRgba8(frame.into_buffer()).into_luma8();
+            data.extend(gray.as_raw().iter().map(|b| *b as f64 / 255.0));
         } else {
-            // Copy the frame into the correct position in the GIF
-            let frame_left = frame.left as usize;
-            let frame_top = frame.top as usize;
-            if frame_left + frame_width > gif_width || frame_top + frame_height > gif_height {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "GIF frame exceeds its canvas",
-                )
-                .into());
-            }
-            for dy in 0..frame_height {
-                let y = frame_top + dy;
-                for dx in 0..frame_width {
-                    let x = frame_left + dx;
-                    let outer_i = (y * gif_width + x) * channels;
-                    let inner_i = (dy * frame_width + dx) * channels;
-                    let data = &mut frame_data[outer_i..][..channels];
-                    let buffer = &frame.buffer[inner_i..][..channels];
-                    if mode != gif::ColorOutput::RGBA
-                        || frame.dispose != gif::DisposalMethod::Keep
-                        || buffer[3] > 0
-                    {
-                        data.copy_from_slice(buffer);
-                    }
-                }
-            }
-        }
-        match mode {
-            gif::ColorOutput::RGBA => data.extend(frame_data.iter().map(|b| *b as f64 / 255.0)),
-            gif::ColorOutput::Indexed => data.extend(frame_data.iter().map(|b| *b as f64)),
+            data.extend(frame.buffer().as_raw().iter().map(|b| *b as f64 / 255.0));
         }
         frame_count += 1;
-        delay_sum += frame.delay as f64 / 100.0;
+    }
+    if frame_count == 0 {
+        return Err(Error::new(ErrorKind::InvalidData, "GIF contains no frames").into());
     }
     let avg_delay = delay_sum / frame_count as f64;
     let frame_rate = 1.0 / avg_delay;
-    let mut shape = crate::Shape::from_iter([frame_count, gif_height, gif_width]);
-    if let gif::ColorOutput::RGBA = mode {
+    let mut shape = crate::Shape::from_iter([frame_count, gif_height as usize, gif_width as usize]);
+    if !grayscale {
         shape.push(4)
     }
     let mut num = Value::Num(Array::new(shape, data));

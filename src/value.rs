@@ -394,6 +394,23 @@ impl Value {
         self.validate();
         Ok(())
     }
+    pub(crate) fn unfix_depth(&mut self, depth: usize, env: &Uiua) -> UiuaResult {
+        if depth == 0 {
+            return self.unfix(env);
+        }
+        let depth = depth.min(self.rank());
+        if let Some(zero) = self.shape[..depth].iter().position(|&d| d == 0) {
+            self.shape.truncate(zero + 1);
+        } else {
+            let mut shape = Shape::from(&self.shape[depth..]);
+            shape.unfix().map_err(|e| env.error(e))?;
+            self.shape.truncate(depth);
+            self.shape.extend(shape);
+        }
+        self.meta.take_sorted_flags();
+        self.validate();
+        Ok(())
+    }
     /// Collapse the top two dimensions of the array's shape
     pub fn undo_fix(&mut self) {
         if let Some(keys) = self.meta.map_keys_mut()

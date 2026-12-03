@@ -4,7 +4,9 @@ use ecow::EcoVec;
 use rand::RngExt;
 use rayon::prelude::*;
 
-use crate::{Array, ArrayValue, Context, Value, algorithm::ArrayCmpSlice, random_with, val_as_arr};
+use crate::{
+    Array, ArrayValue, Context, Shape, Value, algorithm::ArrayCmpSlice, random_with, val_as_arr,
+};
 
 impl Value {
     /// Get the `rise` of the value
@@ -14,12 +16,25 @@ impl Value {
     pub(crate) fn rise_rank(&self, rank: i32) -> Array<f64> {
         val_as_arr!(self, |arr| arr.rise_rank(rank))
     }
+    pub(crate) fn rise_depth(&self, depth: usize) -> Array<f64> {
+        self.grade_depth(depth, false)
+    }
     /// Get the `fall` of the value
     pub fn fall(&self) -> Array<f64> {
         val_as_arr!(self, Array::fall)
     }
     pub(crate) fn fall_rank(&self, rank: i32) -> Array<f64> {
         val_as_arr!(self, |arr| arr.fall_rank(rank))
+    }
+    pub(crate) fn fall_depth(&self, depth: usize) -> Array<f64> {
+        self.grade_depth(depth, true)
+    }
+    fn grade_depth(&self, depth: usize, descending: bool) -> Array<f64> {
+        let mut result = val_as_arr!(self, |a| a.grade_depth(depth, descending));
+        if depth > 0 {
+            result.meta.set_per_meta(self.meta.clone().take_per_meta());
+        }
+        result
     }
     /// Sort the value ascending
     pub fn sort_up(&mut self) {
@@ -48,12 +63,12 @@ impl Value {
 impl<T: ArrayValue> Array<T> {
     /// Get the `rise` of the array
     pub fn rise(&self) -> Array<f64> {
-        self.rise_impl(None)
+        self.grade(None, false)
     }
     pub(crate) fn rise_rank(&self, rank: i32) -> Array<f64> {
-        self.rise_impl(Some(rank))
+        self.grade(Some(rank), false)
     }
-    fn rise_impl(&self, rank: Option<i32>) -> Array<f64> {
+    fn grade(&self, rank: Option<i32>, descending: bool) -> Array<f64> {
         if self.rank() == 0 {
             return if rank.is_some() {
                 Array::default()
@@ -92,7 +107,13 @@ impl<T: ArrayValue> Array<T> {
             indices.par_sort_by(|&(_, ai), &(_, bi)| {
                 (self.data[ai * item_size..][..item_size].iter())
                     .zip(&self.data[bi * item_size..][..item_size])
-                    .map(|(a, b)| a.array_cmp(b))
+                    .map(|(a, b)| {
+                        if descending {
+                            b.array_cmp(a)
+                        } else {
+                            a.array_cmp(b)
+                        }
+                    })
                     .find(|x| x != &Ordering::Equal)
                     .unwrap_or(Ordering::Equal)
             });
@@ -105,18 +126,52 @@ impl<T: ArrayValue> Array<T> {
             let mut indices = (0..self.row_count())
                 .map(|i| i as f64)
                 .collect::<EcoVec<_>>();
-            if self.meta.is_sorted_up() {
+            if self.meta.is_sorted_up() && !descending || self.meta.is_sorted_down() && descending {
                 return indices.into();
             }
             indices.make_mut().par_sort_by(|&a, &b| {
                 (self.row_slice(a as usize).iter())
                     .zip(self.row_slice(b as usize))
-                    .map(|(a, b)| a.array_cmp(b))
+                    .map(|(a, b)| {
+                        if descending {
+                            b.array_cmp(a)
+                        } else {
+                            a.array_cmp(b)
+                        }
+                    })
                     .find(|x| x != &Ordering::Equal)
                     .unwrap_or(Ordering::Equal)
             });
             indices.into()
         }
+    }
+    fn grade_depth(&self, depth: usize, descending: bool) -> Array<f64> {
+        if depth == 0 {
+            return if descending { self.fall() } else { self.rise() };
+        }
+        let depth = depth.min(self.rank());
+        let mut shape = Shape::from(&self.shape[..(depth + 1).min(self.rank())]);
+        if let Some(zero) = shape[..depth].iter().position(|&d| d == 0) {
+            shape.truncate(zero + 1);
+        }
+        let size = shape.elements();
+        let mut indices = EcoVec::with_capacity(size);
+        let row_count = self.shape.get(depth).copied().unwrap_or(1);
+        if row_count > 0 {
+            for _ in 0..size / row_count {
+                indices.extend((0..row_count).map(|i| i as f64));
+            }
+            let row_len: usize = self.shape[(depth + 1).min(self.rank())..].iter().product();
+            for (i, chunk) in indices.make_mut().chunks_exact_mut(row_count).enumerate() {
+                let data = &self.data[i * row_count * row_len..][..row_count * row_len];
+                chunk.par_sort_by(|&a, &b| {
+                    let a = ArrayCmpSlice(&data[a as usize * row_len..][..row_len]);
+                    let b = ArrayCmpSlice(&data[b as usize * row_len..][..row_len]);
+                    if descending { b.cmp(&a) } else { a.cmp(&b) }
+                });
+            }
+        }
+        Array::new(shape, indices)
     }
     pub(crate) fn rise_indices(&self) -> Vec<usize> {
         if self.rank() == 0 {
@@ -141,76 +196,10 @@ impl<T: ArrayValue> Array<T> {
     }
     /// Get the `fall` of the array
     pub fn fall(&self) -> Array<f64> {
-        self.fall_impl(None)
+        self.grade(None, true)
     }
     pub(crate) fn fall_rank(&self, rank: i32) -> Array<f64> {
-        self.fall_impl(Some(rank))
-    }
-    fn fall_impl(&self, rank: Option<i32>) -> Array<f64> {
-        if self.rank() == 0 {
-            return if rank.is_some() {
-                Array::default()
-            } else {
-                Array::scalar(0.0)
-            };
-        }
-        if let Some(rank) = rank {
-            let rank = if rank >= 0 {
-                self.rank().min(rank as usize)
-            } else {
-                (self.rank() as i32 + rank).max(0) as usize
-            };
-            let depth = self.rank() - rank;
-            let item_count: usize = self.shape[..depth].iter().product();
-            if item_count == 0 {
-                return Array::new([item_count, depth], EcoVec::new());
-            }
-            let item_size: usize = self.shape[depth..].iter().product();
-            let mut indices: Vec<(Vec<f64>, usize)> = Vec::new();
-            let mut curr = vec![0.0; depth];
-            let mut offset = 0;
-            'outer: loop {
-                indices.push((curr.clone(), offset));
-                offset += 1;
-                for (c, s) in curr.iter_mut().zip(&self.shape).rev() {
-                    *c += 1.0;
-                    if *c as usize == *s {
-                        *c = 0.0;
-                    } else {
-                        continue 'outer;
-                    }
-                }
-                break;
-            }
-            indices.par_sort_by(|&(_, ai), &(_, bi)| {
-                (self.data[ai * item_size..][..item_size].iter())
-                    .zip(&self.data[bi * item_size..][..item_size])
-                    .map(|(a, b)| b.array_cmp(a))
-                    .find(|x| x != &Ordering::Equal)
-                    .unwrap_or(Ordering::Equal)
-            });
-            let data: EcoVec<f64> = indices.into_iter().flat_map(|(is, _)| is).collect();
-            Array::new([item_count, depth], data)
-        } else {
-            if self.row_count() == 0 {
-                return Array::default();
-            }
-            let mut indices = (0..self.row_count())
-                .map(|i| i as f64)
-                .collect::<EcoVec<_>>();
-            if self.meta.is_sorted_down() {
-                return indices.into();
-            }
-            indices.make_mut().par_sort_by(|&a, &b| {
-                self.row_slice(a as usize)
-                    .iter()
-                    .zip(self.row_slice(b as usize))
-                    .map(|(a, b)| b.array_cmp(a))
-                    .find(|x| x != &Ordering::Equal)
-                    .unwrap_or(Ordering::Equal)
-            });
-            indices.into()
-        }
+        self.grade(Some(rank), true)
     }
     pub(crate) fn fall_indices(&self) -> Vec<usize> {
         if self.rank() == 0 {

@@ -86,6 +86,65 @@ impl Value {
 }
 
 impl Value {
+    pub(crate) fn match_depth(&self, other: Self, depth: usize, env: &Uiua) -> UiuaResult<Value> {
+        if depth == 0 {
+            return Ok((self == &other).into());
+        }
+        let mut shape = Shape::default();
+        for i in 0..depth.min(self.rank().max(other.rank())) {
+            let a = self.shape.get(i).copied().unwrap_or(1);
+            let b = other.shape.get(i).copied().unwrap_or(1);
+            if a != b && a != 1 && b != 1 {
+                return Err(env.error(format!(
+                    "Cannot {} arrays with different number of rows {a} and {b}",
+                    Primitive::Rows.format(),
+                )));
+            }
+            let dim = if a == 1 { b } else { a };
+            shape.push(dim);
+            if dim == 0 {
+                break;
+            }
+        }
+        let size = validate_size::<u8>(shape.iter().copied(), env)?;
+        let mut data = eco_vec![0u8; size];
+        let a_shape = Shape::from(&self.shape[depth.min(self.rank())..]);
+        let b_shape = Shape::from(&other.shape[depth.min(other.rank())..]);
+        for (index, matched) in data.make_mut().iter_mut().enumerate() {
+            let mut rest = index;
+            let mut ai = 0;
+            let mut bi = 0;
+            let mut a_stride = 1;
+            let mut b_stride = 1;
+            for (i, &dim) in shape.iter().enumerate().rev() {
+                let coordinate = rest % dim;
+                rest /= dim;
+                if let Some(&a) = self.shape.get(i) {
+                    ai += (if a == 1 { 0 } else { coordinate }) * a_stride;
+                    a_stride *= a;
+                }
+                if let Some(&b) = other.shape.get(i) {
+                    bi += (if b == 1 { 0 } else { coordinate }) * b_stride;
+                    b_stride *= b;
+                }
+            }
+            *matched = (self.row_shaped_slice(ai, a_shape.clone())
+                == other.row_shaped_slice(bi, b_shape.clone())) as u8;
+        }
+        let mut result = Array::new(shape, data);
+        result.meta.flags.insert(ArrayFlags::BOOLEAN);
+        let a_meta = self.meta.clone().take_per_meta();
+        let b_meta = other.meta.clone().take_per_meta();
+        (result.meta).set_per_meta(match (self.row_count(), other.row_count()) {
+            (_, 1) => a_meta,
+            (1, _) => b_meta,
+            _ => a_meta.xor(b_meta),
+        });
+        Ok(result.into())
+    }
+}
+
+impl Value {
     /// `reshape` this value with another
     pub fn reshape(&mut self, shape: &Self, env: &Uiua) -> UiuaResult {
         let target_shape = shape.as_ints_or_infs(

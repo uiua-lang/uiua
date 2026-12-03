@@ -52,6 +52,14 @@ fn prim_mon_fast_fn(prim: Primitive, span: usize) -> Option<ValueMonFn> {
         Neg => spanned_mon_fn(span, |v, _, env| Value::neg(v, env)),
         Abs => spanned_mon_fn(span, |v, _, env| Value::abs(v, env)),
         Sqrt => spanned_mon_fn(span, |v, _, env| Value::sqrt(v, env)),
+        Reciprocal => spanned_mon_fn(span, |v, _, env| Value::recip(v, env)),
+        Exp => spanned_mon_fn(span, |v, _, env| Value::exp(v, env)),
+        Sin => spanned_mon_fn(span, |v, _, env| Value::sin(v, env)),
+        Cos => spanned_mon_fn(span, |v, _, env| Value::cos(v, env)),
+        Tan => spanned_mon_fn(span, |v, _, env| Value::tan(v, env)),
+        SinH => spanned_mon_fn(span, |v, _, env| Value::sinh(v, env)),
+        CosH => spanned_mon_fn(span, |v, _, env| Value::cosh(v, env)),
+        TanH => spanned_mon_fn(span, |v, _, env| Value::tanh(v, env)),
         Floor => spanned_mon_fn(span, |v, _, env| Value::floor(v, env)),
         Ceil => spanned_mon_fn(span, |v, _, env| Value::ceil(v, env)),
         Round => spanned_mon_fn(span, |v, _, env| Value::round(v, env)),
@@ -78,6 +86,8 @@ fn prim_mon_fast_fn(prim: Primitive, span: usize) -> Option<ValueMonFn> {
             v.sort_up_depth(d);
             Ok(v)
         }),
+        Rise => spanned_mon_fn(span, |v, d, _| Ok(v.rise_depth(d).into())),
+        Fall => spanned_mon_fn(span, |v, d, _| Ok(v.fall_depth(d).into())),
         _ => return None,
     })
 }
@@ -95,6 +105,16 @@ fn replace_rand(v: &Value, d: usize) -> Value {
 fn impl_prim_mon_fast_fn(prim: ImplPrimitive, span: usize) -> Option<ValueMonFn> {
     use ImplPrimitive::*;
     Some(match prim {
+        ASin => spanned_mon_fn(span, |v, _, env| Value::asin(v, env)),
+        ACos => spanned_mon_fn(span, |v, _, env| Value::acos(v, env)),
+        ATan => spanned_mon_fn(span, |v, _, env| Value::atan(v, env)),
+        ASinH => spanned_mon_fn(span, |v, _, env| Value::asinh(v, env)),
+        ACosH => spanned_mon_fn(span, |v, _, env| Value::acosh(v, env)),
+        ATanH => spanned_mon_fn(span, |v, _, env| Value::atanh(v, env)),
+        UnFix => spanned_mon_fn(span, |mut v, d, env| {
+            v.unfix_depth(d, env)?;
+            Ok(v)
+        }),
         TransposeN(n) => spanned_mon_fn(span, move |mut v, d, _| {
             Value::transpose_depth(&mut v, d, n);
             Ok(v)
@@ -139,11 +159,12 @@ pub(crate) fn f_mon_fast_fn(node: &Node, env: &Uiua) -> Option<(ValueMonFn, usiz
         = RefCell::new(HashMap::new());
     }
     CACHE.with(|cache| {
-        if !cache.borrow().contains_key(node) {
-            let f_and_depth = f_mon_fast_fn_impl(node, false, env);
-            cache.borrow_mut().insert(node.clone(), f_and_depth);
+        if let Some(f_d) = cache.borrow().get(node).cloned() {
+            return f_d;
         }
-        cache.borrow()[node].clone()
+        let f_d = f_mon_fast_fn_impl(node, false, env);
+        cache.borrow_mut().insert(node.clone(), f_d.clone());
+        f_d
     })
 }
 
@@ -189,7 +210,7 @@ fn f_mon_fast_fn_impl(nodes: &[Node], deep: bool, env: &Uiua) -> Option<(ValueMo
         [Node::Prim(Pop, _), Node::Push(repl, _)] => {
             let replacement = repl.clone();
             (
-                Rc::new(move |val, depth, _| Ok(val.replace_depth(replacement.clone(), depth))),
+                Rc::new(move |val, depth, env| val.replace_depth(replacement.clone(), depth, env)),
                 0,
             )
         }
@@ -204,6 +225,7 @@ fn f_mon_fast_fn_impl(nodes: &[Node], deep: bool, env: &Uiua) -> Option<(ValueMo
         ),
         [Node::ImplPrim(ImplPrimitive::UnBox, _), Node::Prim(Len, _)] => (
             Rc::new(move |val, depth, env| {
+                let depth = depth.min(val.rank());
                 let shape: crate::Shape = val.shape.iter().take(depth).copied().collect();
                 Ok(match val {
                     Value::Box(arr) if arr.rank() == depth => Array::new(
@@ -229,8 +251,7 @@ fn f_mon_fast_fn_impl(nodes: &[Node], deep: bool, env: &Uiua) -> Option<(ValueMo
         ),
         nodes if !deep => {
             let mut start = 0;
-            let mut depth = None;
-            let mut func: Option<ValueMonFn> = None;
+            let mut func: Option<(ValueMonFn, usize)> = None;
             'outer: loop {
                 for len in [1, 2] {
                     let end = start + len;
@@ -241,17 +262,15 @@ fn f_mon_fast_fn_impl(nodes: &[Node], deep: bool, env: &Uiua) -> Option<(ValueMo
                     let Some((f, d)) = f_mon_fast_fn_impl(nodes, true, env) else {
                         continue;
                     };
-                    if *depth.get_or_insert(d) != d {
-                        return None;
-                    }
-                    func = Some(if let Some(func) = func {
-                        mon_fn(
-                            move |val: Value, depth: usize, env: &mut Uiua| -> UiuaResult<Value> {
-                                f(func(val, depth, env)?, depth, env)
-                            },
+                    func = Some(if let Some((func, fd)) = func {
+                        (
+                            mon_fn(move |val, depth, env| {
+                                f(func(val, depth + fd, env)?, depth + d, env)
+                            }),
+                            0,
                         )
                     } else {
-                        f
+                        (f, d)
                     });
                     start = end;
                     continue 'outer;
@@ -262,7 +281,7 @@ fn f_mon_fast_fn_impl(nodes: &[Node], deep: bool, env: &Uiua) -> Option<(ValueMo
                     return None;
                 }
             }
-            (func?, depth.unwrap_or(0))
+            func?
         }
         _ => return None,
     })
@@ -312,8 +331,8 @@ fn f_mon2_fast_fn_impl(nodes: &[Node], env: &Uiua) -> Option<(ValueMon2Fn, usize
         // By constant
         [Node::Prim(Identity, _), Node::Push(repl, _)] => {
             let repl = repl.clone();
-            let f = std::boxed::Box::new(move |val: Value, depth: usize, _: &mut Uiua| {
-                let replaced = val.replace_depth(repl.clone(), depth);
+            let f = std::boxed::Box::new(move |val: Value, depth: usize, env: &mut Uiua| {
+                let replaced = val.replace_depth(repl.clone(), depth, env)?;
                 Ok((replaced, val))
             });
             (f, 0)
@@ -321,8 +340,8 @@ fn f_mon2_fast_fn_impl(nodes: &[Node], env: &Uiua) -> Option<(ValueMon2Fn, usize
         // On constant
         [Node::Push(repl, _), Node::Prim(Flip, _)] => {
             let repl = repl.clone();
-            let f = std::boxed::Box::new(move |val: Value, depth: usize, _: &mut Uiua| {
-                let replaced = val.replace_depth(repl.clone(), depth);
+            let f = std::boxed::Box::new(move |val: Value, depth: usize, env: &mut Uiua| {
+                let replaced = val.replace_depth(repl.clone(), depth, env)?;
                 Ok((val, replaced))
             });
             (f, 0)
@@ -333,7 +352,7 @@ fn f_mon2_fast_fn_impl(nodes: &[Node], env: &Uiua) -> Option<(ValueMon2Fn, usize
             let repl = repl.clone();
             let f = std::boxed::Box::new(move |val: Value, depth: usize, env: &mut Uiua| {
                 let before = before(val.clone(), d1 + depth, env)?;
-                let replaced = val.replace_depth(repl.clone(), depth);
+                let replaced = val.replace_depth(repl.clone(), depth, env)?;
                 Ok((before, replaced))
             });
             (f, 0)
@@ -353,17 +372,17 @@ fn f_mon2_fast_fn_impl(nodes: &[Node], env: &Uiua) -> Option<(ValueMon2Fn, usize
 }
 
 impl Value {
-    fn replace_depth(&self, mut replacement: Value, depth: usize) -> Value {
+    fn replace_depth(&self, mut replacement: Value, depth: usize, env: &Uiua) -> UiuaResult<Value> {
         let depth = self.rank().min(depth);
         let prefix = &self.shape[..depth];
         val_as_arr!(&mut replacement, |arr| arr
-            .repeat_shape(Shape::from(prefix)));
-        replacement
+            .repeat_shape(Shape::from(prefix), env))?;
+        Ok(replacement)
     }
 }
 
 impl<T: ArrayValue> Array<T> {
-    fn repeat_shape(&mut self, mut shape_prefix: Shape) {
+    fn repeat_shape(&mut self, mut shape_prefix: Shape, env: &Uiua) -> UiuaResult {
         let count = shape_prefix.elements();
         swap(&mut self.shape, &mut shape_prefix);
         self.shape.extend(shape_prefix);
@@ -373,14 +392,16 @@ impl<T: ArrayValue> Array<T> {
             }
             1 => {}
             n => {
-                let mut new_data = self.data.clone();
-                for _ in 1..n {
+                let size = validate_size::<T>([n, self.data.len()], env)?;
+                let mut new_data = CowSlice::with_capacity(size);
+                for _ in 0..n {
                     new_data.extend_from_slice(&self.data);
                 }
                 self.data = new_data;
             }
         }
         self.validate();
+        Ok(())
     }
 }
 
@@ -412,6 +433,9 @@ fn prim_dy_fast_fn(
         Gt => spanned_dy_fn(span, Value::other_is_gt),
         Le => spanned_dy_fn(span, Value::other_is_le),
         Ge => spanned_dy_fn(span, Value::other_is_ge),
+        Match => Box::new(move |a, b, depth, env| {
+            env.with_span(span, |env| a.match_depth(b, depth, env))
+        }),
         Complex => spanned_dy_fn(span, Value::complex),
         Max => spanned_dy_fn(span, Value::max),
         Min => spanned_dy_fn(span, Value::min),
@@ -658,12 +682,12 @@ pub fn rows1(f: SigNode, mut xs: Value, depth: usize, inv: bool, env: &mut Uiua)
     if !inv {
         if let Some((f, mut d)) = f_mon_fast_fn(&f.node, env) {
             d += depth;
-            let val = f(xs, d + 1, env)?;
+            let val = env.without_fill(|env| f(xs, d + 1, env))?;
             env.push(val);
             return Ok(());
         } else if let Some((f, mut d)) = f_mon2_fast_fn(&f.node, env) {
             d += depth;
-            let (xs, ys) = f(xs, d + 1, env)?;
+            let (xs, ys) = env.without_fill(|env| f(xs, d + 1, env))?;
             env.push(ys);
             env.push(xs);
             return Ok(());

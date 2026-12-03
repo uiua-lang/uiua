@@ -158,6 +158,15 @@ F ← /◇⊂
 # Depth reverse
 ⍤⤙≍ ⊃≡(≡⇌⇌∘)≡(≡⇌⇌) °△2_3_4
 
+# Depth unfix
+⍤⤙≍ ⊃≡≡°¤≡≡(°¤∘) °△2_3_1_4
+
+# Depth match
+⍤⤙≍ ⊃≡≡≍≡≡(≍∘) [[1_2_3 3_2_1]] [[1_2_3 3_2_1] [1_0_3 3_2_0]]
+
+# Depth rise/fall
+⍤⤙≍ ⊃[⊃≡≡⍏≡≡⍖][⊃≡≡(⍏∘)≡≡(⍖∘)] ↯2_2_4 [3 1 1 2 0 4 2 0]
+
 # Depth rotate
 ⍤⤙≍ ⊃≡(≡↻⊙∘)≡≡↻ ⇡3 ↯3_3_3⇡27
 ⍤⤙≍ ⊃≡(≡↻⊙∘)≡≡↻ ¯1_1 ↯2↯3 0_1_0
@@ -420,6 +429,12 @@ EvenPrefixCnt   ← \+¬PrefixXorParity
 
 # Rows extraction
 ⍤⤙≍ ⊃⬚0≡◇(∘=@i)⬚0≡◇(=@i) {"uiua" "is"}
+
+# Rows unbox length on scalars
+⍤⤙≍ 3 ≡(⧻°□) □[1 2 3]
+
+# Rows fast paths must hide outer fill from their functions
+⍤⤙≍ ¯1 ⍣(⬚9≡⊢|⋅¯1) [[]]
 
 # Prime checking
 ⍤⤙≍ [1 1 1 1] =⊣⊸°/× [1 3 5 9973]

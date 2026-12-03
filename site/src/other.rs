@@ -210,9 +210,12 @@ pub fn Optimizations() -> impl IntoView {
                 <tr><td><Prim prim=Transpose/></td></tr>
                 <tr><td><Prim prim=Classify/></td></tr>
                 <tr><td><Prim prim=Fix/></td></tr>
+                <tr><td><Prims prims=[Un, Fix] show_names=true/></td></tr>
                 <tr><td><Prim prim=Box/></td></tr>
                 <tr><td><Prim prim=First/></td></tr>
                 <tr><td><Prim prim=Last/></td></tr>
+                <tr><td><Prim prim=Rise/></td></tr>
+                <tr><td><Prim prim=Fall/></td></tr>
                 <tr><td><Prims prims=[Sort]/>" / "<Prims prims=[Select, By, Rise]/></td></tr>
                 <tr><td><Prims prims=[Reverse, Sort]/>" / "<Prims prims=[Select, By, Fall]/></td></tr>
             </table>
@@ -225,11 +228,13 @@ pub fn Optimizations() -> impl IntoView {
                 <tr><td><Prim prim=By/><code>"constant"</code></td></tr>
                 <tr><td><Prims prims=[Un, Couple] show_names=true/></td></tr>
                 <tr><td><Prims prims=[Un, Join] show_names=true/></td></tr>
+                <tr><td><Prim prim=Match/></td></tr>
                 <tr><td><Prim prim=Rotate/></td></tr>
                 <tr><td><Prim prim=Reduce/></td></tr>
             </table>
         </div>
         <p>"This optimization applies not just to "<Prim prim=Rows/>", but also "<Prim prim=Stencil/>", "<Prims prims=[Rows, Rows]/>", "<Prims prims=[Rows, Rows, Rows]/>", etc."</p>
+        <p>"Sequences of these functions inside a "<Prim prim=Rows/>" are also optimized."</p>
 
         <Hd id="complexity">"Complexity"</Hd>
         <p>"Some combinations of functions are special-cased in the interpreter to run in less time complexity or in fewer operations than is implied by each function individually."</p>

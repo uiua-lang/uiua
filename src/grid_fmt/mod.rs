@@ -329,15 +329,14 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                 T::ALIGNMENT
             };
 
+            let box_lines = T::BOX_LINES && !self.is_map() && (self.rank() > 1 || params.multiline);
             let mut grid = synthesize_grid(
                 metagrid,
                 &self.shape,
                 map_key_align.unwrap_or(main_align),
                 main_align,
-                self.is_map(),
                 is_soa,
-                T::BOX_LINES,
-                params.multiline,
+                box_lines,
             );
 
             let is_mapling = self.is_map() && self.rank() == 0;
@@ -702,20 +701,13 @@ pub enum ElemAlign {
     DelimOrLeft(&'static [char]),
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "this code was extracted from <Array<T> as GridFmt>::grid_fmt largely to avoid monomorphization, \
-              and several of the arguments would otherwise be available as trait methods on T"
-)]
 fn synthesize_grid(
     mut metagrid: Metagrid,
     shape: &[usize],
     first_align: ElemAlign,
     main_align: ElemAlign,
-    is_map: bool,
     is_soa: bool,
     box_lines: bool,
-    multiline: bool,
 ) -> Grid {
     assert!(metagrid.is_rectangular());
     let metagrid_height = metagrid.len_0();
@@ -731,7 +723,7 @@ fn synthesize_grid(
     }
     assert!(metagrid.is_meta_rectangular());
 
-    if box_lines && !is_map && (shape.len() > 1 || multiline) {
+    if box_lines {
         // If the outermost axis (in each direction) has length 1,
         // it gets a trailing gridline to disambiguate.
         let trailing_divider = |parity| {

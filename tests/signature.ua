@@ -66,3 +66,6 @@ F ← |1 ⌅+₁
 G ← |1 °F
 # Uncallable
 F ← |0 (°&p)
+
+# Experimental!
+F ← |2 ∧(⊙∘|=)

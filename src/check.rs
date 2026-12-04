@@ -355,12 +355,7 @@ impl VirtualEnv {
                 }
                 Fold => {
                     let [f] = get_args(args)?;
-                    if f == (0, 0) {
-                    } else if f.outputs() >= f.args() {
-                        self.handle_args_outputs(f.args(), f.outputs() + 1 - f.args());
-                    } else {
-                        self.handle_sig(f);
-                    }
+                    self.fold(f);
                 }
                 Try | Pattern => self.handle_sig(try_sig(args).0),
                 Case => {
@@ -497,7 +492,7 @@ impl VirtualEnv {
                 FoldWhile => {
                     let [f, g] = get_args(args)?;
                     let (comp_sig, _) = fold_while_counts(f, g);
-                    self.handle_sig(comp_sig);
+                    self.fold(comp_sig);
                 }
                 RepeatWithInverse => {
                     let [f, inv] = get_args_nodes(args)?;
@@ -645,6 +640,14 @@ impl VirtualEnv {
         self.stack.handle_args_outputs(sig.args(), sig.outputs());
         self.under
             .handle_args_outputs(sig.under_args(), sig.under_outputs());
+    }
+    fn fold(&mut self, sig: Signature) {
+        if sig == (0, 0) {
+        } else if sig.outputs() >= sig.args() {
+            self.handle_args_outputs(sig.args(), sig.outputs() + 1 - sig.args());
+        } else {
+            self.handle_sig(sig);
+        }
     }
     fn fill(&mut self, args: &[SigNode]) -> Result<(), SigCheckError> {
         let [fill, f] = get_args_nodes(args)?;

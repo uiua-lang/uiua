@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use super::ElemAlign;
 
 // TODO: explore smallvecs here.
@@ -319,6 +317,75 @@ impl Metagrid<char> {
             }
         }
     }
+
+    pub(super) fn add_dividers(
+        &mut self,
+        col_spacing_fn: impl Fn(usize) -> &'static [Line],
+        row_spacing_fn: impl Fn(usize) -> &'static [Line],
+    ) {
+        let intersections = self.add_column_dividers(col_spacing_fn);
+        assert!(self.is_meta_rectangular());
+        self.add_row_dividers(&intersections, row_spacing_fn);
+    }
+
+    pub(super) fn add_column_dividers(
+        &mut self,
+        spacing_fn: impl Fn(usize) -> &'static [Line],
+    ) -> Vec<&'static [Line]> {
+        let mut intersections: Vec<&[Line]> = vec![&[]; self.len_1()];
+
+        for x in (1..=self.len_1()).rev() {
+            let col_lines = spacing_fn(x);
+            if col_lines.is_empty() {
+                continue;
+            }
+
+            let col_divider: Vec<char> = col_lines.iter().map(|l| l.vert()).collect();
+
+            for meta_row in self.rows_mut() {
+                let row_height = meta_row[0].len_0();
+                meta_row.insert(x, Grid(vec![col_divider.clone(); row_height]));
+            }
+            intersections.insert(x, col_lines);
+        }
+
+        intersections
+    }
+
+    pub(super) fn add_row_dividers(
+        &mut self,
+        intersections: &[&[Line]],
+        spacing_fn: impl Fn(usize) -> &'static [Line],
+    ) {
+        let col_widths = self.0[0].iter().map(Grid::len_1).collect::<Vec<_>>();
+
+        for y in (1..=self.len_0()).rev() {
+            let row_lines = spacing_fn(y);
+            if row_lines.is_empty() {
+                continue;
+            }
+
+            let row_divider = intersections
+                .iter()
+                .zip(&col_widths)
+                .map(|(&col_lines, &col_width)| {
+                    row_lines.iter().map(move |row_line| {
+                        if col_lines.is_empty() {
+                            vec![row_line.horiz(); col_width]
+                        } else {
+                            col_lines
+                                .iter()
+                                .map(|col_line| row_line.intersect(*col_line))
+                                .collect()
+                        }
+                    })
+                })
+                .map(|iter| Grid(iter.collect()))
+                .collect();
+
+            self.0.insert(y, row_divider);
+        }
+    }
 }
 
 fn split_once<'a, T: PartialEq>(data: &'a [T], delim: &[T]) -> Option<(&'a [T], &'a [T])> {
@@ -329,6 +396,94 @@ fn split_once<'a, T: PartialEq>(data: &'a [T], delim: &[T]) -> Option<(&'a [T], 
         }
     }
     None
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Line {
+    Single,
+    Double,
+    OpenSingle,
+    CloseSingle,
+    OpenDouble,
+    CloseDouble,
+    ForceSingle,
+    ForceDouble,
+}
+
+impl Line {
+    pub fn set(n: usize) -> &'static [Line] {
+        match n {
+            0 => &[Line::Single],
+            1 => &[Line::Double],
+            2 => &[Line::OpenSingle, Line::CloseSingle],
+            _ => &[Line::OpenDouble, Line::CloseDouble],
+        }
+    }
+    pub fn trailing(n: usize) -> &'static [Line] {
+        match n {
+            0 => &[Line::OpenSingle],
+            1 => &[Line::OpenDouble],
+            2 => &[Line::OpenSingle, Line::ForceSingle],
+            _ => &[Line::OpenDouble, Line::ForceDouble],
+        }
+    }
+    pub fn vert(&self) -> char {
+        match self {
+            Line::Single | Line::OpenSingle | Line::CloseSingle | Line::ForceSingle => '│',
+            Line::Double | Line::OpenDouble | Line::CloseDouble | Line::ForceDouble => '║',
+        }
+    }
+    pub fn horiz(&self) -> char {
+        match self {
+            Line::Single | Line::OpenSingle | Line::CloseSingle | Line::ForceSingle => '─',
+            Line::Double | Line::OpenDouble | Line::CloseDouble | Line::ForceDouble => '═',
+        }
+    }
+    pub fn intersect(&self, column: Self) -> char {
+        use Line::*;
+        match (self, column) {
+            (Single, Single) => '┼',
+            (Single, Double) => '╫',
+            (Single, OpenSingle) => '┤',
+            (Single, CloseSingle) => '├',
+            (Single, OpenDouble) => '╢',
+            (Single, CloseDouble) => '╟',
+            (Double, Single) => '╪',
+            (Double, Double) => '╬',
+            (Double, OpenSingle) => '╡',
+            (Double, CloseSingle) => '╞',
+            (Double, OpenDouble) => '╣',
+            (Double, CloseDouble) => '╠',
+            (OpenSingle, Single) => '┴',
+            (OpenSingle, Double) => '╨',
+            (OpenSingle, OpenSingle) | (ForceSingle, ForceSingle) => '┘',
+            (OpenSingle, CloseSingle) => '└',
+            (OpenSingle, OpenDouble) | (ForceSingle, ForceDouble) => '╜',
+            (OpenSingle, CloseDouble) => '╙',
+            (CloseSingle, Single) => '┬',
+            (CloseSingle, Double) => '╥',
+            (CloseSingle, OpenSingle) => '┐',
+            (CloseSingle, CloseSingle) => '┌',
+            (CloseSingle, OpenDouble) => '╖',
+            (CloseSingle, CloseDouble) => '╓',
+            (OpenDouble, Single) => '╧',
+            (OpenDouble, Double) => '╩',
+            (OpenDouble, OpenSingle) | (ForceDouble, ForceSingle) => '╛',
+            (OpenDouble, CloseSingle) => '╘',
+            (OpenDouble, OpenDouble) | (ForceDouble, ForceDouble) => '╝',
+            (OpenDouble, CloseDouble) => '╚',
+            (CloseDouble, Single) => '╤',
+            (CloseDouble, Double) => '╦',
+            (CloseDouble, OpenSingle) => '╕',
+            (CloseDouble, CloseSingle) => '╒',
+            (CloseDouble, OpenDouble) => '╗',
+            (CloseDouble, CloseDouble) => '╔',
+            (ForceSingle, _) => '─',
+            (ForceDouble, _) => '═',
+            (_, ForceSingle) => '│',
+            (_, ForceDouble) => '║',
+        }
+    }
 }
 
 #[cfg(test)]

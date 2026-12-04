@@ -12,6 +12,8 @@ use std::f64::consts::{E, PI, SQRT_2, TAU};
 use std::fmt::Write;
 
 impl GridFmt for u8 {
+    const ALIGNMENT: ElemAlign = ElemAlign::Right;
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
         Grid::from_utf8(&self.to_string())
     }
@@ -33,12 +35,11 @@ impl GridFmt for u8 {
         let mean = (sum as f64) / (elems.len() as f64);
         Some(Summary::range_mean((min, max), round_sig_dec(mean, 4)))
     }
-    fn alignment() -> ElemAlign {
-        ElemAlign::Right
-    }
 }
 
 impl GridFmt for f64 {
+    const ALIGNMENT: ElemAlign = ElemAlign::DelimOrRight(&['.']);
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
         let positive = self.abs();
         let minus = if self.is_sign_negative() { "¯" } else { "" };
@@ -65,38 +66,16 @@ impl GridFmt for f64 {
         if let Some(s) = Summary::multiset(elems) {
             return Some(s);
         }
-        let mut min = f64::NAN;
-        let mut max = f64::NAN;
-        let mut nan_count = elems.iter().take_while(|n| n.is_nan()).count();
-        let mut mean = 0.0;
-        let mut i = 0;
-        let mut inf_balance = 0i64;
-        for &elem in &elems[nan_count..] {
-            if elem.is_nan() {
-                nan_count += 1;
-            } else if elem.is_infinite() {
-                inf_balance += elem.signum() as i64;
-                min = min.min(elem);
-                max = max.max(elem);
-            } else {
-                min = min.min(elem);
-                max = max.max(elem);
-                mean += (elem - mean) / (i + 1) as f64;
-                i += 1;
-            }
-        }
-        if inf_balance != 0 {
-            mean = inf_balance.signum() as f64 * f64::INFINITY;
-        }
+
+        let summary = FloatSummary::of(elems.iter().copied());
+        let (min, max) = summary.range;
         assert_ne!(min, max, "Summary::multiset missed a sole unique value");
+
         Some(Summary::range_mean_with_nans(
             (round_sig_dec(min, 4), round_sig_dec(max, 4)),
-            round_sig_dec(mean, 4),
-            nan_count,
+            round_sig_dec(summary.mean, 4),
+            summary.nan_count,
         ))
-    }
-    fn alignment() -> ElemAlign {
-        ElemAlign::DelimOrRight(&['.'])
     }
 }
 
@@ -269,6 +248,8 @@ fn abbreviate_consecutive_fract_digits(s: &mut String) {
 }
 
 impl GridFmt for Complex {
+    const EMPTY_LIST_INNER: &'static str = "ℂ";
+
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
         if self.im.abs() == 0.0 {
             self.re.fmt_grid(params)
@@ -296,9 +277,6 @@ impl GridFmt for Complex {
             re
         }
     }
-    fn empty_list_inner() -> &'static str {
-        "ℂ"
-    }
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;
@@ -306,47 +284,11 @@ impl GridFmt for Complex {
         if let Some(s) = Summary::multiset(elems) {
             return Some(s);
         }
-        let (mut re_min, mut im_min) = (f64::INFINITY, f64::INFINITY);
-        let (mut re_max, mut im_max) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-        let (mut re_mean, mut im_mean) = (0.0, 0.0);
-        let (mut re_nan_count, mut im_nan_count) = (0, 0);
-        let (mut re_inf_balance, mut im_inf_balance) = (0i64, 0i64);
-        let (mut re_i, mut im_i) = (0, 0);
-        for &elem in elems {
-            for ((elem, i), (min, max, mean), (nan_count, inf_balance)) in [
-                (
-                    (elem.re, &mut re_i),
-                    (&mut re_min, &mut re_max, &mut re_mean),
-                    (&mut re_nan_count, &mut re_inf_balance),
-                ),
-                (
-                    (elem.im, &mut im_i),
-                    (&mut im_min, &mut im_max, &mut im_mean),
-                    (&mut im_nan_count, &mut im_inf_balance),
-                ),
-            ] {
-                if elem.is_nan() {
-                    *nan_count += 1;
-                } else if elem.is_infinite() {
-                    *inf_balance += elem.signum() as i64;
-                    *min = min.min(elem);
-                    *max = max.max(elem);
-                } else {
-                    *min = min.min(elem);
-                    *max = max.max(elem);
-                    *mean += (elem - *mean) / (*i + 1) as f64;
-                    *i += 1;
-                }
-            }
-        }
-        for (inf_balance, mean) in [
-            (re_inf_balance, &mut re_mean),
-            (im_inf_balance, &mut im_mean),
-        ] {
-            if inf_balance != 0 {
-                *mean = inf_balance.signum() as f64 * f64::INFINITY;
-            }
-        }
+
+        let re_summary = FloatSummary::of(elems.iter().map(|elem| elem.re));
+        let im_summary = FloatSummary::of(elems.iter().map(|elem| elem.im));
+        let (re_min, re_max) = re_summary.range;
+        let (im_min, im_max) = im_summary.range;
         assert_ne!(
             (re_min, im_min),
             (re_max, im_max),
@@ -356,13 +298,17 @@ impl GridFmt for Complex {
         let c = |re, im| Complex::new(round_sig_dec(re, 3), round_sig_dec(im, 3));
         Some(Summary::range_mean(
             (c(re_min, im_min), c(re_max, im_max)),
-            c(re_mean, im_mean),
+            c(re_summary.mean, re_summary.mean),
         ))
     }
 }
 
 #[cfg(feature = "ga")]
 impl GridFmt for crate::Multivector {
+    const LIST_SAME_LINE: bool = false;
+    const SEPARATION: usize = 2;
+    const SUMMARY_MIN_ELEMS: usize = 100;
+
     fn fmt_grid(&self, _: GridFmtParams) -> Grid {
         let dims = self.dims();
         let dim_offset = (self.flavor.metric(0) != 0) as usize;
@@ -403,15 +349,6 @@ impl GridFmt for crate::Multivector {
         }
         Grid::from_utf32(s)
     }
-    fn list_same_line() -> bool {
-        false
-    }
-    fn separation() -> usize {
-        2
-    }
-    fn summary_min_elems() -> usize {
-        100
-    }
     fn summarize(mvs: &[Self]) -> Option<Summary> {
         let mut dims = Vec::new();
         let mut flavors = Vec::new();
@@ -447,22 +384,15 @@ impl GridFmt for crate::Multivector {
 }
 
 impl GridFmt for char {
+    const FORMAT_DELIMS: (&'static str, &'static str) = ("", "");
+    const SEPARATION: usize = 0;
+    const GRID_FMT_DELIMS: (char, char) = ('"', '"');
+    const COMPRESS_LIST_GRID: bool = true;
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
         let mut s = format_char_inner_pretty(*self).chars().collect::<Vec<_>>();
         s.insert(0, '@');
         Grid::from_utf32(s)
-    }
-    fn format_delims() -> (&'static str, &'static str) {
-        ("", "")
-    }
-    fn separation() -> usize {
-        0
-    }
-    fn grid_fmt_delims() -> (char, char) {
-        ('"', '"')
-    }
-    fn compress_list_grid() -> bool {
-        true
     }
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
@@ -525,6 +455,45 @@ fn round_sig_dec(f: f64, n: i32) -> f64 {
     }
     let mul = 10f64.powf(n as f64 - f.fract().abs().log10().ceil());
     (f * mul).round() / mul
+}
+
+struct FloatSummary {
+    range: (f64, f64),
+    mean: f64,
+    nan_count: usize,
+}
+
+impl FloatSummary {
+    fn of(elems: impl Iterator<Item = f64>) -> Self {
+        let mut min = f64::INFINITY;
+        let mut max = f64::NEG_INFINITY;
+        let mut nan_count = 0;
+        let mut mean = 0.0;
+        let mut i = 0;
+        let mut inf_balance = 0i64;
+        for elem in elems {
+            if elem.is_nan() {
+                nan_count += 1;
+                continue;
+            }
+            min = min.min(elem);
+            max = max.max(elem);
+            if elem.is_finite() {
+                i += 1;
+                mean += (elem - mean) / i as f64;
+            } else {
+                inf_balance += elem.signum() as i64;
+            }
+        }
+        if inf_balance != 0 {
+            mean = inf_balance.signum() as f64 * f64::INFINITY;
+        }
+        Self {
+            range: (min, max),
+            mean,
+            nan_count,
+        }
+    }
 }
 
 pub fn format_char_inner_repr(c: char) -> Cow<'static, str> {

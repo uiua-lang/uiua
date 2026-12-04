@@ -367,11 +367,11 @@ where
         match self.rank() {
             0 => write!(f, "{}", self.data[0]),
             1 => {
-                let (start, end) = T::format_delims();
+                let (start, end) = T::FORMAT_DELIMS;
                 write!(f, "{start}")?;
                 for (i, x) in self.data.iter().enumerate() {
                     if i > 0 {
-                        for _ in 0..T::separation() {
+                        for _ in 0..T::SEPARATION {
                             write!(f, " ")?;
                         }
                     }

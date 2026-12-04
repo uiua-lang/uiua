@@ -2,7 +2,6 @@
 
 use std::{
     any::type_name,
-    collections::HashMap,
     iter::{once, repeat_n},
     mem::take,
 };
@@ -21,7 +20,7 @@ mod metagrid;
 mod scalar;
 mod summary;
 
-use metagrid::{Grid, Metagrid};
+use metagrid::{Grid, Line, Metagrid};
 pub use summary::Summary;
 
 pub use scalar::{format_char_inner_pretty, format_char_inner_repr};
@@ -48,6 +47,27 @@ pub struct GridFmtParams {
 }
 
 pub trait GridFmt: Sized {
+    /// Delimiters for formatting
+    const FORMAT_DELIMS: (&'static str, &'static str) = ("[", "]");
+    /// Marker for empty lists in grid formatting
+    const EMPTY_LIST_INNER: &'static str = "";
+    /// How much to separate items when formatting
+    const SEPARATION: usize = 1;
+    /// Delimiters for grid formatting
+    const GRID_FMT_DELIMS: (char, char) = ('[', ']');
+    /// Whether to compress all items of a list when grid formatting
+    const COMPRESS_LIST_GRID: bool = false;
+    /// Whether to divide cells with box drawing lines when grid formatting
+    const BOX_LINES: bool = false;
+    /// Whether to allow list elements to be shown on the same line
+    const LIST_SAME_LINE: bool = true;
+    /// The minimum number of elements that require a summary
+    const SUMMARY_MIN_ELEMS: usize = 3600;
+    /// How to align elements when formatting
+    const ALIGNMENT: ElemAlign = ElemAlign::Left;
+    /// The maximum number of distinct elements that can be summarized using the multiset format
+    const SUMMARY_MULTISET_MAX_DISTINCT: usize = 5;
+
     fn fmt_grid(&self, params: GridFmtParams) -> Grid;
     fn grid_string(&self, label: bool) -> String {
         let mut s: String = self
@@ -61,52 +81,14 @@ pub trait GridFmt: Sized {
         s.pop();
         s
     }
-    /// Delimiters for formatting
-    fn format_delims() -> (&'static str, &'static str) {
-        ("[", "]")
-    }
-    /// Marker for empty lists in grid formatting
-    fn empty_list_inner() -> &'static str {
-        ""
-    }
-    /// How much to separate items when formatting
-    fn separation() -> usize {
-        1
-    }
-    /// Delimiters for grid formatting
-    fn grid_fmt_delims() -> (char, char) {
-        ('[', ']')
-    }
-    /// Whether to compress all items of a list when grid formatting
-    fn compress_list_grid() -> bool {
-        false
-    }
-    /// Whether to divide cells with box drawing lines when grid formatting
-    fn box_lines() -> bool {
-        false
-    }
-    /// Whether to allow list elements to be shown on the same line
-    fn list_same_line() -> bool {
-        true
-    }
     /// Summarize the elements of an array of this type
     fn summarize(_: &[Self]) -> Option<Summary> {
         None
-    }
-    /// The minimum number of elements that require a summary
-    fn summary_min_elems() -> usize {
-        3600
-    }
-    /// How to align elements when formatting
-    fn alignment() -> ElemAlign {
-        ElemAlign::Left
     }
     /// Get SoA rows
     fn soa_rows(_arr: &Array<Self>) -> Option<Vec<(&EcoString, &Value)>> {
         None
     }
-    /// The maximum number of distinct elements that can be summarized using the multiset format
-    const SUMMARY_MULTISET_MAX_DISTINCT: usize = 5;
 }
 
 impl GridFmt for Value {
@@ -150,6 +132,12 @@ impl GridFmt for Value {
 }
 
 impl GridFmt for Boxed {
+    const EMPTY_LIST_INNER: &'static str = "□";
+    const BOX_LINES: bool = true;
+    const SUMMARY_MIN_ELEMS: usize = 1000;
+    const ALIGNMENT: ElemAlign = ElemAlign::DelimOrLeft(&[':', ' ']);
+    const GRID_FMT_DELIMS: (char, char) = ('{', '}');
+
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
         let mut grid = self.0.fmt_grid(params);
         // println!(
@@ -180,12 +168,6 @@ impl GridFmt for Boxed {
         }
         grid
     }
-    fn empty_list_inner() -> &'static str {
-        "□"
-    }
-    fn box_lines() -> bool {
-        true
-    }
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;
@@ -204,12 +186,6 @@ impl GridFmt for Boxed {
             ranks: (min_rank, max_rank),
             shapes: (min_shape.clone(), max_shape.clone()),
         })
-    }
-    fn summary_min_elems() -> usize {
-        1000
-    }
-    fn alignment() -> ElemAlign {
-        ElemAlign::DelimOrLeft(&[':', ' '])
     }
     fn soa_rows(arr: &Array<Self>) -> Option<Vec<(&EcoString, &Value)>> {
         if arr.rank() != 1 {
@@ -234,9 +210,6 @@ impl GridFmt for Boxed {
             return None;
         }
         Some(rows)
-    }
-    fn grid_fmt_delims() -> (char, char) {
-        ('{', '}')
     }
 }
 
@@ -269,8 +242,8 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             self.data[0].fmt_grid(params)
         } else if self.shape == [0] && !self.is_map() {
             // Empty list
-            let (left, right) = T::grid_fmt_delims();
-            let inner = T::empty_list_inner();
+            let (left, right) = T::GRID_FMT_DELIMS;
+            let inner = T::EMPTY_LIST_INNER;
             let mut row = vec![left];
             row.extend(inner.chars());
             row.push(right);
@@ -279,13 +252,13 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             // Hashmap
             if let Some(keys) = &self.meta.map_keys {
                 map_key_align = Some(match &keys.keys {
-                    Value::Num(_) => f64::alignment(),
-                    Value::Byte(_) => u8::alignment(),
-                    Value::Complex(_) => Complex::alignment(),
-                    Value::Char(_) => char::alignment(),
-                    Value::Box(_) => Boxed::alignment(),
+                    Value::Num(_) => f64::ALIGNMENT,
+                    Value::Byte(_) => u8::ALIGNMENT,
+                    Value::Complex(_) => Complex::ALIGNMENT,
+                    Value::Char(_) => char::ALIGNMENT,
+                    Value::Box(_) => Boxed::ALIGNMENT,
                     #[cfg(feature = "ga")]
-                    Value::Mv(_) => crate::Multivector::alignment(),
+                    Value::Mv(_) => crate::Multivector::ALIGNMENT,
                 });
                 let metagrid = metagrid.get_or_insert_with(Metagrid::new);
                 for (key, value) in self.map_kv() {
@@ -340,14 +313,14 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                 };
 
                 let mut layout_shape = self.shape.clone();
-                if !T::list_same_line() && layout_shape.rank() == 1 {
+                if !T::LIST_SAME_LINE && layout_shape.rank() == 1 {
                     // Rank-1 arrays of multivectors are laid out as if they have shape [n 1].
                     layout_shape.push(1);
                 }
 
                 let mut metagrid = fmt_array(&self.data, &layout_shape, params);
-                if !T::box_lines() {
-                    add_spacing(&mut metagrid, &self.shape, T::separation());
+                if !T::BOX_LINES || (self.rank() == 1 && !params.multiline) {
+                    add_spacing(&mut metagrid, &self.shape, T::SEPARATION);
                 }
                 metagrid
             });
@@ -357,7 +330,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             let main_align = if is_summary {
                 ElemAlign::Center
             } else {
-                T::alignment()
+                T::ALIGNMENT
             };
 
             let mut grid = synthesize_grid(
@@ -367,7 +340,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                 main_align,
                 self.is_map(),
                 is_soa,
-                T::box_lines(),
+                T::BOX_LINES,
                 params.multiline,
             );
 
@@ -378,19 +351,19 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                     let list_brackets = if is_summary || self.is_map() {
                         ('[', ']')
                     } else {
-                        T::grid_fmt_delims()
+                        T::GRID_FMT_DELIMS
                     };
                     outline_grid(
                         &mut grid,
                         &self.shape,
                         &params,
                         is_summary,
-                        T::box_lines(),
-                        T::compress_list_grid(),
+                        T::BOX_LINES,
+                        T::COMPRESS_LIST_GRID,
                         list_brackets,
                     );
-                } else if !T::box_lines() && !is_summary {
-                    disambiguate_fixed(&mut grid, &self.shape, &params, T::compress_list_grid())
+                } else if !T::BOX_LINES && !is_summary {
+                    disambiguate_fixed(&mut grid, &self.shape, &params, T::COMPRESS_LIST_GRID)
                 }
             }
             grid
@@ -604,7 +577,7 @@ fn shape_row(shape: &[usize], symbol: char) -> Vec<char> {
 const MAX_RANK: usize = 8;
 
 fn requires_summary<T: ArrayValue>(shape: &[usize]) -> bool {
-    shape.iter().product::<usize>() > T::summary_min_elems() || shape.len() > MAX_RANK
+    shape.iter().product::<usize>() > T::SUMMARY_MIN_ELEMS || shape.len() > MAX_RANK
 }
 
 fn value_requires_summary(val: &Value) -> bool {
@@ -662,7 +635,7 @@ fn fmt_array<T: GridFmt + ArrayValue>(
     }
 
     if rank == 1 {
-        if T::compress_list_grid() {
+        if T::COMPRESS_LIST_GRID {
             let mut s: String = data
                 .iter()
                 .map(|c| c.to_string())
@@ -671,7 +644,7 @@ fn fmt_array<T: GridFmt + ArrayValue>(
                 .map(format_char_inner_pretty)
                 .collect();
 
-            let (left, right) = T::grid_fmt_delims();
+            let (left, right) = T::GRID_FMT_DELIMS;
             s.insert(0, left);
             s.push(right);
 
@@ -733,94 +706,6 @@ pub enum ElemAlign {
     DelimOrLeft(&'static [char]),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Line {
-    Single,
-    Double,
-    OpenSingle,
-    CloseSingle,
-    OpenDouble,
-    CloseDouble,
-    ForceSingle,
-    ForceDouble,
-}
-impl Line {
-    fn set(n: usize) -> &'static [Line] {
-        match n {
-            0 => &[Line::Single],
-            1 => &[Line::Double],
-            2 => &[Line::OpenSingle, Line::CloseSingle],
-            _ => &[Line::OpenDouble, Line::CloseDouble],
-        }
-    }
-    fn vert(&self) -> char {
-        match self {
-            Line::Single | Line::OpenSingle | Line::CloseSingle | Line::ForceSingle => '│',
-            Line::Double | Line::OpenDouble | Line::CloseDouble | Line::ForceDouble => '║',
-        }
-    }
-    fn horiz(&self) -> char {
-        match self {
-            Line::Single | Line::OpenSingle | Line::CloseSingle | Line::ForceSingle => '─',
-            Line::Double | Line::OpenDouble | Line::CloseDouble | Line::ForceDouble => '═',
-        }
-    }
-    fn singleton(&self) -> &Self {
-        match self {
-            Line::Single => &Line::OpenSingle,
-            Line::CloseSingle => &Line::ForceSingle,
-            Line::Double => &Line::OpenDouble,
-            Line::CloseDouble => &Line::ForceDouble,
-            line => line,
-        }
-    }
-    fn intersect(&self, column: Self) -> char {
-        use Line::*;
-        match (self, column) {
-            (Single, Single) | (ForceSingle, ForceSingle) => '┼',
-            (Single, Double) | (ForceSingle, ForceDouble) => '╫',
-            (Single, OpenSingle) => '┤',
-            (Single, CloseSingle) => '├',
-            (Single, OpenDouble) => '╢',
-            (Single, CloseDouble) => '╟',
-            (Double, Single) | (ForceDouble, ForceSingle) => '╪',
-            (Double, Double) | (ForceDouble, ForceDouble) => '╬',
-            (Double, OpenSingle) => '╡',
-            (Double, CloseSingle) => '╞',
-            (Double, OpenDouble) => '╣',
-            (Double, CloseDouble) => '╠',
-            (OpenSingle, Single) => '┴',
-            (OpenSingle, Double) => '╨',
-            (OpenSingle, OpenSingle) => '┘',
-            (OpenSingle, CloseSingle) => '└',
-            (OpenSingle, OpenDouble) => '╜',
-            (OpenSingle, CloseDouble) => '╙',
-            (CloseSingle, Single) => '┬',
-            (CloseSingle, Double) => '╥',
-            (CloseSingle, OpenSingle) => '┐',
-            (CloseSingle, CloseSingle) => '┌',
-            (CloseSingle, OpenDouble) => '╖',
-            (CloseSingle, CloseDouble) => '╓',
-            (OpenDouble, Single) => '╧',
-            (OpenDouble, Double) => '╩',
-            (OpenDouble, OpenSingle) => '╛',
-            (OpenDouble, CloseSingle) => '╘',
-            (OpenDouble, OpenDouble) => '╝',
-            (OpenDouble, CloseDouble) => '╚',
-            (CloseDouble, Single) => '╤',
-            (CloseDouble, Double) => '╦',
-            (CloseDouble, OpenSingle) => '╕',
-            (CloseDouble, CloseSingle) => '╒',
-            (CloseDouble, OpenDouble) => '╗',
-            (CloseDouble, CloseDouble) => '╔',
-            (ForceSingle, _) => '─',
-            (ForceDouble, _) => '═',
-            (_, ForceSingle) => '│',
-            (_, ForceDouble) => '║',
-        }
-    }
-}
-
 #[allow(
     clippy::too_many_arguments,
     reason = "this code was extracted from <Array<T> as GridFmt>::grid_fmt largely to avoid monomorphization, \
@@ -836,8 +721,6 @@ fn synthesize_grid(
     box_lines: bool,
     multiline: bool,
 ) -> Grid {
-    let mut output_grid = Grid::new();
-
     assert!(metagrid.is_rectangular());
     let metagrid_height = metagrid.len_0();
     let metagrid_width = metagrid.len_1();
@@ -852,77 +735,58 @@ fn synthesize_grid(
     }
     assert!(metagrid.is_meta_rectangular());
 
-    // Actually combine the cells and insert dividers
-    for (meta_y, metarow) in metagrid.0.into_iter().enumerate() {
-        let row_height = metarow[0].len_0();
-        // The rows of the output grid that we're currently working on
-        let mut subrows = Grid(vec![vec![]; row_height]);
-        // The horizontal positions of vertical gridlines
-        let mut divider_intersections = HashMap::<usize, Line>::new();
-
-        let vertical_offset = count_dividers(meta_y, shape, 1);
-
-        for (meta_x, meta_cell) in metarow.into_iter().enumerate() {
-            let horizontal_offset = count_dividers(meta_x, shape, 0);
-
-            for (subrow, inner_row) in subrows.rows_mut().zip(meta_cell.rows()) {
-                subrow.extend(inner_row);
-
-                let add_column_divider = box_lines
-                    && !is_map
-                    && (meta_x + 1 < metagrid_width
-                        || shape[shape.len() - 1 - horizontal_offset * 2] == 1);
-
-                if add_column_divider {
-                    if !is_soa && shape.len() == 1 && row_height == 1 && !multiline {
-                        if shape[0] > 1 {
-                            subrow.push(' ');
-                        }
-                    } else {
-                        for mut line in Line::set(horizontal_offset) {
-                            if meta_x + 1 == metagrid_width {
-                                line = line.singleton();
-                            }
-                            // Mark the current horizontal position as a grid line intersection.
-                            divider_intersections.insert(subrow.len(), *line);
-                            subrow.push(line.vert());
-                        }
-                    }
-                }
+    if box_lines && !is_map && (shape.len() > 1 || multiline) {
+        // If the outermost axis (in each direction) has length 1,
+        // it gets a trailing gridline to disambiguate.
+        let trailing_divider = |parity| {
+            let mut axes = shape.iter().rev().skip(parity).step_by(2);
+            if axes.next_back() == Some(&1) {
+                Line::trailing(axes.count())
+            } else {
+                &[]
             }
-        }
+        };
 
-        let len = subrows.len_1();
-        output_grid.append_0(subrows);
+        let (width, height) = (metagrid.len_1(), metagrid.len_0());
 
-        let vert_offset = 2 * (1 + vertical_offset);
-        let add_row_divider = (meta_y == 0 || !is_soa)
-            && box_lines
-            && !is_map
-            && (meta_y + 1 < metagrid_height
-                || shape.len() >= vert_offset && shape[shape.len() - vert_offset] == 1);
-
-        if add_row_divider {
-            for mut row_line in Line::set(vertical_offset) {
-                if meta_y + 1 == metagrid_height {
-                    row_line = row_line.singleton();
+        if !is_soa {
+            // Add rank dividers between every column
+            let col_spacing = |x| {
+                if x == width {
+                    trailing_divider(0)
+                } else {
+                    Line::set(count_dividers(x - 1, shape, 0))
                 }
-
-                let row_ch = row_line.horiz();
-                let mut divider_row = vec![row_ch; len];
-                for (&x, &col_line) in &divider_intersections {
-                    divider_row[x] = row_line.intersect(col_line);
+            };
+            // Add rank dividers between every row
+            let row_spacing = |y| {
+                if y == height {
+                    trailing_divider(1)
+                } else {
+                    Line::set(count_dividers(y - 1, shape, 1))
                 }
-                output_grid.push(divider_row);
-            }
+            };
+            metagrid.add_dividers(col_spacing, row_spacing);
+        } else {
+            // Add single-line dividers between every column
+            let col_spacing = |x| {
+                if x == width {
+                    trailing_divider(0)
+                } else {
+                    &[Line::Single]
+                }
+            };
+            // Add a single-line divider after the FIRST row (the labels)
+            let row_spacing = |y| if y == 1 { &[Line::Single][..] } else { &[] };
+            metagrid.add_dividers(col_spacing, row_spacing);
         }
     }
 
-    output_grid
+    metagrid.flatten()
 }
 
 fn should_outline<T: ArrayValue>(params: &GridFmtParams, rank: usize) -> bool {
-    if rank <= 1 && T::compress_list_grid() {
+    if rank <= 1 && T::COMPRESS_LIST_GRID {
         // This is a string (or something with similar semantics). Strings always get quotes.
         true
     } else if params.soa_row {
@@ -935,7 +799,7 @@ fn should_outline<T: ArrayValue>(params: &GridFmtParams, rank: usize) -> bool {
         // This is a scalar or list, and its parent is a list.
         true
     } else {
-        if T::box_lines() {
+        if T::BOX_LINES {
             rank <= 1 && params.parent_rank <= 1
         } else {
             rank < params.max_boxed_rank

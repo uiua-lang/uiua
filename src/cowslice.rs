@@ -34,6 +34,9 @@ pub struct CowSlice<T> {
 }
 
 impl<T> CowSlice<T> {
+    /// Creates a new, empty slice.
+    ///
+    /// This does not allocate.
     pub const fn new() -> Self {
         Self {
             data: EcoVec::new(),
@@ -41,6 +44,7 @@ impl<T> CowSlice<T> {
             end: 0,
         }
     }
+    /// Creates a new, empty buffer with at least the specified capacity.
     #[inline]
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
@@ -49,18 +53,30 @@ impl<T> CowSlice<T> {
             end: 0,
         }
     }
+    /// Extracts the entire slice.
     #[inline]
     pub fn as_slice(&self) -> &[T] {
         &self.data[self.start as usize..self.end as usize]
     }
+    /// The number of elements in the slice.
     #[inline]
     pub fn len(&self) -> usize {
         self.end as usize - self.start as usize
     }
+    /// Returns `true` if the slice contains no elements.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    /// Whether no other `CowSlice` is pointing to the same backing allocation.
+    ///
+    /// This takes a mutable reference because only callers with ownership
+    /// or a mutable reference can ensure that the result stays relevant.
     #[inline]
     pub fn is_unique(&mut self) -> bool {
         self.data.is_unique()
     }
+    /// Whether this `CowSlice` is pointing to the same memory as `other`.
     pub fn is_copy_of(&self, other: &Self) -> bool {
         ptr::eq(self.data.as_ptr(), other.data.as_ptr())
             && self.start == other.start
@@ -69,6 +85,7 @@ impl<T> CowSlice<T> {
 }
 
 impl<T: Clone> CowSlice<T> {
+    /// Creates a new buffer with `len` copies of `elem`.
     pub fn from_elem(elem: T, len: usize) -> Self {
         Self {
             data: EcoVec::from_elem(elem, len),
@@ -76,12 +93,18 @@ impl<T: Clone> CowSlice<T> {
             end: len as u32,
         }
     }
+    /// Shortens the slice, keeping the first `len` elements.
+    ///
+    /// Drops the remaining elements only if the slice is a unique reference to the backing memory.
     pub fn truncate(&mut self, len: usize) {
         if self.is_unique() {
             self.data.truncate(self.start as usize + len);
         }
         self.end = (self.start + len as u32).min(self.end);
     }
+    /// Produces a mutable slice containing the entire slice.
+    ///
+    /// Clones the data if the buffer's reference count is larger than 1.
     pub fn as_mut_slice(&mut self) -> &mut [T] {
         if !self.data.is_unique() {
             let mut new_data = EcoVec::with_capacity(self.len());
@@ -92,9 +115,11 @@ impl<T: Clone> CowSlice<T> {
         }
         &mut self.data.make_mut()[self.start as usize..self.end as usize]
     }
+    /// Clones and pushes all elements in a slice to the buffer.
     pub fn extend_from_slice(&mut self, other: &[T]) {
         self.modify(|vec| vec.extend_from_slice(other))
     }
+    /// Produces a reference-counted slice pointing to some portion of the original slice.
     #[track_caller]
     pub fn slice<R>(&self, range: R) -> Self
     where
@@ -190,6 +215,10 @@ impl<T: Clone> CowSlice<T> {
             self.modify_end(|vec| vec.reserve(min - vec.len()))
         }
     }
+    /// Splits the collection into two at the given index.
+    ///
+    /// Returns a newly allocated buffer containing the elements in the range [at, len).
+    /// After the call, the original slice will be left containing the elements [0, at).
     pub fn split_off(&mut self, at: usize) -> Self {
         assert!(at <= self.len());
         let mut other = Self::with_capacity(self.len() - at);
@@ -197,6 +226,10 @@ impl<T: Clone> CowSlice<T> {
         self.truncate(at);
         other
     }
+    /// Removes and returns the elements at `range` within the vector,
+    /// shifting all elements after it to the left.
+    ///
+    /// Clones the buffer if its reference count is larger than 1.
     pub fn remove<R>(&mut self, range: R)
     where
         R: RangeBounds<usize>,
@@ -217,26 +250,32 @@ impl<T: Clone> CowSlice<T> {
             data.truncate(data.len() - (end - start));
         })
     }
+    /// Pushes all elements in an array to the buffer.
     #[track_caller]
     pub fn extend_from_array<const N: usize>(&mut self, array: [T; N]) {
         self.modify_end(|data| unsafe { data.extend_from_trusted(array) })
     }
+    /// Pushes all elements in a vector to the buffer.
     #[track_caller]
     pub fn extend_from_vec(&mut self, vec: Vec<T>) {
         self.modify_end(|data| unsafe { data.extend_from_trusted(vec) })
     }
+    /// Pushes all elements in a vector to the buffer.
     #[track_caller]
     pub fn extend_from_ecovec(&mut self, vec: EcoVec<T>) {
         self.modify_end(|data| unsafe { data.extend_from_trusted(vec) })
     }
+    /// Pushes all elements in another buffer to the buffer.
     #[track_caller]
     pub fn extend_from_cowslice(&mut self, slice: CowSlice<T>) {
         self.modify_end(|data| unsafe { data.extend_from_trusted(slice) })
     }
+    /// Pushes `count` clones of `elem` to the buffer.
     #[track_caller]
     pub fn extend_repeat(&mut self, elem: &T, count: usize) {
         self.modify_end(|data| extend_repeat(data, elem, count))
     }
+    /// Adds `count` clones of `elem` to the buffer, possibly at the start.
     #[track_caller]
     pub fn extend_repeat_fill(&mut self, fill: &FillValue<T>, count: usize) {
         self.modify_end(|data| {
@@ -246,10 +285,12 @@ impl<T: Clone> CowSlice<T> {
             }
         });
     }
+    /// Pushes `count` clones of each element in `slice` to the buffer.
     #[track_caller]
     pub fn extend_repeat_slice(&mut self, slice: &[T], count: usize) {
         self.modify_end(|data| extend_repeat_slice(data, slice, count))
     }
+    /// Adds `count` clones of each element in `slice` to the buffer, possibly at the start.
     #[track_caller]
     pub fn extend_repeat_slice_fill(&mut self, slice: FillValue<&[T]>, count: usize) {
         self.modify_end(|data| {
@@ -259,6 +300,12 @@ impl<T: Clone> CowSlice<T> {
             }
         })
     }
+    /// Pushes all elements in a trusted-len iterator to the vector.
+    ///
+    /// # Safety
+    /// We can't use `TrustedLen` because it is unstable. Still, the
+    /// `ExactSizeIterator::len` must return the exact length of the iterator
+    /// for this to be safe.
     #[track_caller]
     pub unsafe fn extend_from_trusted<I>(&mut self, iter: I)
     where

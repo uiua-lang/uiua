@@ -393,11 +393,14 @@ impl HasSig for Signature {
 ///
 /// If the stack is empty, the error message will be "Missing {arg_name}"
 pub trait StackArg {
+    /// The datatype used for the argument's name.
+    /// Generally some kind of string.
     type Name<'a>: fmt::Display
     where
         Self: 'a;
     /// Get the name of the argument
     fn arg_name<'a>(&'a self) -> Self::Name<'a>;
+    /// The error message to report if the stack cannot supply the specified argument.
     fn underflow_message(&self) -> String {
         format!("Not enough arguments to provide {}", self.arg_name())
     }

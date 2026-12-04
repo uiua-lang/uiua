@@ -291,7 +291,6 @@ impl GridFmt for crate::Multivector {
 
 impl GridFmt for char {
     const FORMAT_DELIMS: (&'static str, &'static str) = ("", "");
-    const SEPARATION: usize = 0;
     const GRID_FMT_DELIMS: (char, char) = ('"', '"');
     const COMPRESS_LIST_GRID: bool = true;
 
@@ -299,6 +298,23 @@ impl GridFmt for char {
         let mut s = format_char_inner_pretty(*self).chars().collect::<Vec<_>>();
         s.insert(0, '@');
         Grid::from_utf32(s)
+    }
+
+    fn fmt_elems(elems: &[Self], shape: &[usize], params: GridFmtParams) -> Vec<Grid> {
+        let Some(&str_len) = shape.last() else {
+            // Empty shape? Must be a scalar character.
+            assert_eq!(elems.len(), 1);
+            return vec![elems[0].fmt_grid(params)];
+        };
+        elems
+            .chunks_exact(str_len)
+            .map(|chunk| chunk.iter().map(|x| format_char_inner_pretty(*x)).collect())
+            .map(|mut row: String| {
+                row.insert(0, '"');
+                row.push('"');
+                Grid::from_utf8(&row)
+            })
+            .collect()
     }
 }
 

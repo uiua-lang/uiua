@@ -2,6 +2,7 @@
 
 use std::{
     any::type_name,
+    borrow::Cow,
     iter::{once, repeat_n},
     mem::take,
 };
@@ -28,7 +29,7 @@ pub use summary::Summarize;
 )]
 pub use summary::Summary;
 
-pub use scalar::{format_char_inner_pretty, format_char_inner_repr};
+pub use scalar::format_char_inner_repr;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GridFmtParams {
@@ -89,6 +90,12 @@ pub trait GridFmt: Sized {
     /// Get SoA rows
     fn soa_rows(_arr: &Array<Self>) -> Option<Vec<(&EcoString, &Value)>> {
         None
+    }
+    /// Format several values into grids, to later be arranged into a Metagrid.
+    /// For most types, this method just formats each scalar,
+    /// but text arrays will group rank-1 subarrays into quoted strings.
+    fn fmt_elems(elems: &[Self], _shape: &[usize], params: GridFmtParams) -> Vec<Grid> {
+        elems.iter().map(|e| e.fmt_grid(params)).collect()
     }
 }
 
@@ -289,20 +296,24 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
 
             // Default array formatting
             let metagrid = metagrid.unwrap_or_else(|| {
+                let rank = self.rank();
                 let params = GridFmtParams {
-                    parent_rank: self.rank(),
+                    parent_rank: rank,
                     ..params
                 };
 
-                let mut layout_shape = self.shape.clone();
-                if !T::LIST_SAME_LINE && layout_shape.rank() == 1 {
-                    // Rank-1 arrays of multivectors are laid out as if they have shape [n 1].
-                    layout_shape.push(1);
+                let mut layout_shape = Cow::Borrowed(&self.shape);
+                if !T::LIST_SAME_LINE && rank == 1 {
+                    // Rank-1 arrays of multivectors are arranged as if they have shape [n 1].
+                    layout_shape.to_mut().push(1);
+                } else if T::COMPRESS_LIST_GRID && rank >= 1 {
+                    // Rank-1+ arrays of text are arranged with rank-1 subarrays "compressed" into strings.
+                    layout_shape.to_mut()[rank - 1] = 1;
                 }
 
-                let mut metagrid = fmt_array(&self.data, &layout_shape, params);
-                if !T::BOX_LINES || (self.rank() == 1 && !params.multiline) {
-                    add_spacing(&mut metagrid, &self.shape, T::SEPARATION);
+                let mut metagrid = fmt_array(&self.data, &self.shape, &layout_shape, params);
+                if !T::BOX_LINES || (rank == 1 && !params.multiline) {
+                    add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
                 }
                 metagrid
             });
@@ -582,6 +593,7 @@ fn value_requires_summary(val: &Value) -> bool {
 fn fmt_array<T: GridFmt + ArrayValue>(
     data: &[T],
     shape: &[usize],
+    layout_shape: &[usize],
     params: GridFmtParams,
 ) -> Metagrid {
     assert_eq!(data.len(), shape.iter().product::<usize>());
@@ -616,37 +628,47 @@ fn fmt_array<T: GridFmt + ArrayValue>(
         return Metagrid::from_scalar(data[0].fmt_grid(params));
     }
 
-    if rank == 1 {
-        if T::COMPRESS_LIST_GRID {
-            let mut s: String = data
-                .iter()
-                .map(|c| c.to_string())
-                .collect::<String>()
-                .chars()
-                .map(format_char_inner_pretty)
-                .collect();
+    let cells = T::fmt_elems(data, &shape, params);
+    assert_eq!(
+        cells.len(),
+        layout_shape.iter().product::<usize>(),
+        "{layout_shape:?}, {shape:?}"
+    );
 
-            let (left, right) = T::GRID_FMT_DELIMS;
-            s.insert(0, left);
-            s.push(right);
+    let mut iter = cells.into_iter();
+    let metagrid = arrange_2d(&mut iter, &layout_shape);
+    assert!(
+        iter.next().is_none(),
+        "arrange_2d did not consume entire iterator"
+    );
+    metagrid
+}
 
-            return Metagrid::from_scalar(Grid::from_utf8(&s));
-        }
-
-        let mut meta_row = vec![];
-        for v in data {
-            meta_row.push(v.fmt_grid(params));
-        }
-        return Metagrid::from_row(meta_row);
+/// Given a linear sequence of values and the shape of a multidimensional array that they represent,
+/// arrange the values in a 2-dimensional grid that visualizes the structure.
+///
+/// - A rank-0 shape yields a scalar value.
+/// - A rank-1 shape yields a horizontal *row* of scalars.
+/// - A rank-2 shape yields a vertical stack of rows, *i.e.*, a *grid* of scalars.
+/// - A rank-3 shape yields a row of grids.
+/// - A rank-4 shape yields a grid of grids.
+/// - A rank-5 shape yields a row of grids of grids.
+/// - And so on.
+///
+/// This is accomplished by recursively arranging the sub-arrays,
+/// then combining the resulting grids either horizontally or vertically
+/// depending on the rank of the current recursion level.
+fn arrange_2d<T: Clone>(cells: &mut impl ExactSizeIterator<Item = T>, shape: &[usize]) -> Grid<T> {
+    match *shape {
+        [] => return Grid::from_scalar(cells.next().unwrap()),
+        [len] => return Grid::from_row(cells.take(len).collect()),
+        [rows, cols] => return Grid((0..rows).map(|_| cells.take(cols).collect()).collect()),
+        _ => {}
     }
 
-    let mut metagrid = Metagrid::new();
-
-    assert!(data.len().is_multiple_of(shape[0]));
-    let chunk_size = data.len() / shape[0];
-
-    for row in data.chunks(chunk_size) {
-        let new_lane = fmt_array(row, &shape[1..], params);
+    let mut metagrid = Grid::new();
+    for _ in 0..shape[0] {
+        let new_lane = arrange_2d(cells, &shape[1..]);
         if shape.len().is_multiple_of(2) {
             metagrid.append_0(new_lane);
         } else {

@@ -494,6 +494,87 @@ impl Value {
         }
     }
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn generic_bin_mo<T, E>(
+        &mut self,
+        other: Self,
+        n: impl FnOnce(&mut Array<f64>, Array<f64>) -> Result<T, E>,
+        by: impl FnOnce(&mut Array<u8>, Array<u8>) -> Result<T, E>,
+        co: impl FnOnce(&mut Array<Complex>, Array<Complex>) -> Result<T, E>,
+        ch: impl FnOnce(&mut Array<char>, Array<char>) -> Result<T, E>,
+        f: impl FnOnce(&mut Array<Boxed>, Array<Boxed>) -> Result<T, E>,
+        #[cfg(feature = "ga")] mv: impl FnOnce(
+            &mut Array<crate::Multivector>,
+            Array<crate::Multivector>,
+        ) -> Result<T, E>,
+        err: impl FnOnce(&Self, Self) -> E,
+    ) -> Result<T, E> {
+        match (&mut *self, other) {
+            (Self::Num(a), Self::Num(b)) => n(a, b),
+            (Self::Byte(a), Self::Byte(b)) => by(a, b),
+            (Self::Complex(a), Self::Complex(b)) => co(a, b),
+            #[cfg(feature = "ga")]
+            (Self::Mv(a), Self::Mv(b)) => mv(a, b),
+            (Self::Char(a), Self::Char(b)) => ch(a, b),
+            (Self::Box(a), Self::Box(b)) => f(a, b),
+            (Self::Byte(a), Self::Num(b)) => {
+                let mut a = a.convert_ref();
+                let res = n(&mut a, b)?;
+                *self = a.into();
+                Ok(res)
+            }
+            (Self::Num(a), Self::Byte(b)) => n(a, b.convert()),
+            (Self::Complex(a), Self::Num(b)) => co(a, b.convert()),
+            (Self::Num(a), Self::Complex(b)) => {
+                let mut a = a.convert_ref();
+                let res = co(&mut a, b)?;
+                *self = a.into();
+                Ok(res)
+            }
+            (Self::Complex(a), Self::Byte(b)) => co(a, b.convert()),
+            (Self::Byte(a), Self::Complex(b)) => {
+                let mut a = a.convert_ref();
+                let res = co(&mut a, b)?;
+                *self = a.into();
+                Ok(res)
+            }
+            #[cfg(feature = "ga")]
+            (Self::Mv(a), Self::Complex(b)) => mv(a, b.convert()),
+            #[cfg(feature = "ga")]
+            (Self::Complex(a), Self::Mv(b)) => {
+                let mut a = a.convert_ref();
+                let res = mv(&mut a, b)?;
+                *self = a.into();
+                Ok(res)
+            }
+            #[cfg(feature = "ga")]
+            (Self::Mv(a), Self::Num(b)) => mv(a, b.convert()),
+            #[cfg(feature = "ga")]
+            (Self::Num(a), Self::Mv(b)) => {
+                let mut a = a.convert_ref();
+                let res = mv(&mut a, b)?;
+                *self = a.into();
+                Ok(res)
+            }
+            #[cfg(feature = "ga")]
+            (Self::Mv(a), Self::Byte(b)) => mv(a, b.convert()),
+            #[cfg(feature = "ga")]
+            (Self::Byte(a), Self::Mv(b)) => {
+                let mut a = a.convert_ref();
+                let res = mv(&mut a, b)?;
+                *self = a.into();
+                Ok(res)
+            }
+            (Self::Box(a), b) => f(a, b.coerce_to_boxes()),
+            (left, Self::Box(b)) => {
+                let mut a = left.clone().coerce_to_boxes();
+                let res = f(&mut a, b)?;
+                *left = a.into();
+                Ok(res)
+            }
+            (a, b) => Err(err(a, b)),
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn generic_bin_ref<T, E>(
         &self,
         other: &Self,

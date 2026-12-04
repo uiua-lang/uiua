@@ -1063,6 +1063,34 @@ impl<T: ArrayValue> Array<T> {
     }
 }
 
+pub(crate) struct ValueAcc {
+    acc: Result<Value, usize>,
+}
+
+impl ValueAcc {
+    pub fn new() -> Self {
+        ValueAcc { acc: Err(0) }
+    }
+    pub fn with_capacity(cap: usize) -> Self {
+        ValueAcc { acc: Err(cap) }
+    }
+    pub fn push(&mut self, mut row: Value, ctx: Context) -> UiuaResult {
+        let acc = match &mut self.acc {
+            Ok(acc) => acc,
+            Err(cap) => {
+                val_as_arr!(&mut row, |a| a.data.reserve_min(*cap * a.row_len()));
+                row.fix();
+                self.acc = Ok(row);
+                return Ok(());
+            }
+        };
+        acc.append(row, false, ctx)
+    }
+    pub fn finish(self) -> Value {
+        self.acc.unwrap_or_default()
+    }
+}
+
 impl Value {
     /// Create a value from row values
     ///

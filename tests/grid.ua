@@ -351,6 +351,14 @@ $                                       0-255 μ127.5
 $                                                                                         ╯
 ⍤Snapshot °△ ⍜↙₋₄×₂ ⍜↙₄×₂ ↯60 1
 
+# Summary wildcard resilience
+
+⍤Snapshot ⊂ W ⇡ 9000 $ [9001 ℝ: 0-8999 μ4499.5 (1 nan)]
+⍤Snapshot ⊂W_W ⇡9000 $ [9002 ℝ: 0-8999 μ4499.5 (2 nans)]
+⍤Snapshot ⊂↯5W⁅∿⇡5e3 $ [5005 ℝ: ◴ W ¯1 0 1 ⧆ 5 1662 1676 1662]
+
+⍤Snapshot ♭ ⊂@\W ↯900 "coffee" $ [5406 𝕌: ◴ @\W @c @e @f @o ⧆ 6 900 1800 1800 900]
+
 Roundtrip!     ← ⍤⟜≍⊃(|0 pretty^0||0 ¤(repr°□₁)^!^0)
 RoundtripRepr! ← ⍤⟜≍⊃(|0 repr^0||0 (repr°□₁)^!^0)
 

@@ -1,5 +1,5 @@
 use super::{ElemAlign, Grid, GridFmt, Metagrid};
-use crate::{ArrayCmp, Primitive, Shape};
+use crate::{ArrayValue, Primitive, Shape};
 use smallvec::SmallVec;
 use std::num::NonZero;
 
@@ -51,22 +51,29 @@ impl Summary {
         }
     }
 
-    pub fn multiset<T: ArrayCmp + GridFmt + Clone>(elems: &[T]) -> Option<Self> {
+    pub fn multiset<T: ArrayValue>(elems: &[T]) -> Option<Self> {
         if elems.is_empty() {
             return None;
         }
+
+        // Special comparison that doesn't treat wildcards as wildcards.
+        // Without this, any wildcard will result in a Summary::All(W).
+        fn eq<T: ArrayValue>(a: &T, b: &T) -> bool {
+            a.has_wildcard() == b.has_wildcard() && T::array_eq(a, b)
+        }
+
+        // can be replaced with T::SUMMARY_MULTISET_MAX_DISTINCT on nightly compiler
+        // but this is just a lower bound so it's ok
+        const N: usize = 5;
 
         // Typically, one would use a BTreeMap here.
         // However, this function bails at a size limit that is expected to be very small.
         // So small, in fact, that a BTreeMap would only have one node anyway. (B = 6 -> node capacity = 11)
         // In addition, the usage of non-Ord keys (f64, Complex) would require a newtype.
         // This is plenty doable, but gets more annoying in a generic context.
-        let mut pairs = SmallVec::<[(T, usize);
-            5 // can be replaced with T::SUMMARY_MULTISET_MAX_DISTINCT on nightly compiler
-              // but this is just a lower bound so it's ok
-        ]>::new();
+        let mut pairs = SmallVec::<[(T, usize); N]>::new();
         for elem in elems.iter().cloned() {
-            match pairs.iter().position(|p| T::array_eq(&p.0, &elem)) {
+            match pairs.iter().position(|p| eq(&p.0, &elem)) {
                 Some(i) => pairs[i].1 += 1,
                 None if pairs.len() >= T::SUMMARY_MULTISET_MAX_DISTINCT => return None,
                 None => pairs.push((elem, 1)),

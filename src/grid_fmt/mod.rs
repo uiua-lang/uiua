@@ -21,7 +21,7 @@ mod scalar;
 mod summary;
 
 use metagrid::{Grid, Line, Metagrid};
-pub use summary::Summary;
+pub(crate) use summary::Summarize;
 
 pub use scalar::{format_char_inner_pretty, format_char_inner_repr};
 
@@ -80,10 +80,6 @@ pub trait GridFmt: Sized {
             .collect();
         s.pop();
         s
-    }
-    /// Summarize the elements of an array of this type
-    fn summarize(_: &[Self]) -> Option<Summary> {
-        None
     }
     /// Get SoA rows
     fn soa_rows(_arr: &Array<Self>) -> Option<Vec<(&EcoString, &Value)>> {
@@ -167,25 +163,6 @@ impl GridFmt for Boxed {
             }
         }
         grid
-    }
-    fn summarize(elems: &[Self]) -> Option<Summary> {
-        if elems.is_empty() {
-            return None;
-        }
-
-        let shapes = || elems.iter().map(|e| &e.0.shape);
-
-        let min_rank = shapes().map(|s| s.rank()).min()?;
-        let max_rank = shapes().map(|s| s.rank()).max()?;
-        // if element count is equal, break ties with rank
-        // if rank is also equal, break ties lexicographically
-        let min_shape = shapes().min_by_key(|s| (s.elements(), s.rank(), *s))?;
-        let max_shape = shapes().max_by_key(|s| (s.elements(), s.rank(), *s))?;
-
-        Some(Summary::Boxes {
-            ranks: (min_rank, max_rank),
-            shapes: (min_shape.clone(), max_shape.clone()),
-        })
     }
     fn soa_rows(arr: &Array<Self>) -> Option<Vec<(&EcoString, &Value)>> {
         if arr.rank() != 1 {

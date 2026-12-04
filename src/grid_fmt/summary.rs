@@ -1,5 +1,5 @@
 use super::{ElemAlign, Grid, GridFmt, Metagrid};
-use crate::{ArrayValue, Primitive, Shape};
+use crate::{ArrayValue, Complex, Primitive, Shape};
 use smallvec::SmallVec;
 use std::num::NonZero;
 
@@ -256,6 +256,242 @@ impl Summary {
                 grid.align_center(grid.len_1());
                 grid
             }
+        }
+    }
+}
+
+pub trait Summarize: Sized {
+    /// Summarize the elements of an array of this type
+    fn summarize(elems: &[Self]) -> Option<Summary>;
+}
+
+impl Summarize for u8 {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+        if let Some(s) = Summary::multiset(elems) {
+            return Some(s);
+        }
+        let mut min = u8::MAX;
+        let mut max = 0;
+        for &elem in elems {
+            min = min.min(elem);
+            max = max.max(elem);
+        }
+        assert_ne!(min, max, "Summary::multiset missed a sole unique value");
+        let sum: u64 = elems.iter().map(|&e| e as u64).sum();
+        let mean = (sum as f64) / (elems.len() as f64);
+        Some(Summary::range_mean((min, max), round_sig_dec(mean, 4)))
+    }
+}
+
+impl Summarize for f64 {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+        if let Some(s) = Summary::multiset(elems) {
+            return Some(s);
+        }
+
+        let summary = FloatSummary::of(elems.iter().copied());
+        let (min, max) = summary.range;
+        assert_ne!(min, max, "Summary::multiset missed a sole unique value");
+
+        Some(Summary::range_mean_with_nans(
+            (round_sig_dec(min, 4), round_sig_dec(max, 4)),
+            round_sig_dec(summary.mean, 4),
+            summary.nan_count,
+        ))
+    }
+}
+
+impl Summarize for Complex {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+        if let Some(s) = Summary::multiset(elems) {
+            return Some(s);
+        }
+
+        let re_summary = FloatSummary::of(elems.iter().map(|elem| elem.re));
+        let im_summary = FloatSummary::of(elems.iter().map(|elem| elem.im));
+        let (re_min, re_max) = re_summary.range;
+        let (im_min, im_max) = im_summary.range;
+        assert_ne!(
+            (re_min, im_min),
+            (re_max, im_max),
+            "Summary::multiset missed a sole unique value"
+        );
+
+        let c = |re, im| Complex::new(round_sig_dec(re, 3), round_sig_dec(im, 3));
+        Some(Summary::range_mean(
+            (c(re_min, im_min), c(re_max, im_max)),
+            c(re_summary.mean, re_summary.mean),
+        ))
+    }
+}
+
+#[cfg(feature = "ga")]
+impl Summarize for crate::Multivector {
+    fn summarize(mvs: &[Self]) -> Option<Summary> {
+        let mut dims = Vec::new();
+        let mut flavors = Vec::new();
+        let mut min_mag = 0f64;
+        let mut max_mag = 0f64;
+        let mut grades = Vec::new();
+        for mv in mvs {
+            dims.push(mv.dims().saturating_sub(mv.flavor.dim_adjustment()));
+            dims.sort();
+            dims.dedup();
+            flavors.push(mv.flavor);
+            flavors.sort();
+            flavors.dedup();
+            for (g, b) in mv.grades().enumerate() {
+                if b.iter().any(|&b| b != 0.0) {
+                    grades.push(g);
+                }
+            }
+            grades.sort();
+            grades.dedup();
+            let mag = mv.magnitude();
+            min_mag = min_mag.min(mag);
+            max_mag = max_mag.max(mag);
+        }
+        let range = (min_mag.grid_string(false), max_mag.grid_string(false));
+        Some(Summary::Multivectors {
+            dims,
+            grades,
+            flavors,
+            range,
+        })
+    }
+}
+
+impl Summarize for char {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+        if let Some(s) = Summary::multiset(elems) {
+            return Some(s);
+        }
+        let mut parts = Vec::with_capacity(10);
+        let lowercase = elems.iter().any(|c| c.is_lowercase());
+        let uppercase = elems.iter().any(|c| c.is_uppercase());
+        let writing = elems
+            .iter()
+            .any(|c| c.is_alphabetic() && !(c.is_lowercase() || c.is_uppercase()));
+        let numeric = elems.iter().any(|c| c.is_numeric() && !c.is_ascii_digit());
+        let digit = elems.iter().any(|c| c.is_ascii_digit());
+        let punct = elems.iter().any(|c| c.is_ascii_punctuation());
+        let whitespace = elems.iter().any(|c| c.is_whitespace());
+        let control = elems.iter().any(|c| c.is_control());
+        let other = (elems.iter()).any(|c| {
+            !(c.is_lowercase()
+                || c.is_uppercase()
+                || c.is_alphabetic()
+                || c.is_numeric()
+                || c.is_ascii_punctuation()
+                || c.is_whitespace()
+                || c.is_control())
+        });
+        for (cond, part) in [
+            (writing, "writing"),
+            (lowercase && uppercase, "letters"),
+            (lowercase, "lower"),
+            (uppercase, "upper"),
+        ] {
+            if cond {
+                parts.push(part);
+                break;
+            }
+        }
+        for (cond, part) in [
+            (numeric, "nums"),
+            (digit, "digits"),
+            (punct, "punct"),
+            (whitespace, "whitespace"),
+            (control, "control"),
+            (other, "other"),
+        ] {
+            if cond {
+                parts.push(part);
+            }
+        }
+        Some(Summary::Text(parts))
+    }
+}
+
+impl Summarize for crate::Boxed {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+
+        let shapes = || elems.iter().map(|e| &e.0.shape);
+
+        let min_rank = shapes().map(|s| s.rank()).min()?;
+        let max_rank = shapes().map(|s| s.rank()).max()?;
+        // if element count is equal, break ties with rank
+        // if rank is also equal, break ties lexicographically
+        let min_shape = shapes().min_by_key(|s| (s.elements(), s.rank(), *s))?;
+        let max_shape = shapes().max_by_key(|s| (s.elements(), s.rank(), *s))?;
+
+        Some(Summary::Boxes {
+            ranks: (min_rank, max_rank),
+            shapes: (min_shape.clone(), max_shape.clone()),
+        })
+    }
+}
+
+/// Round to a number of significant decimal places
+fn round_sig_dec(f: f64, n: i32) -> f64 {
+    use std::f64::consts::{PI, TAU};
+    if f.fract() == 0.0 || f.is_infinite() || [PI / 2.0, PI, TAU].contains(&f) {
+        return f;
+    }
+    let mul = 10f64.powf(n as f64 - f.fract().abs().log10().ceil());
+    (f * mul).round() / mul
+}
+
+struct FloatSummary {
+    range: (f64, f64),
+    mean: f64,
+    nan_count: usize,
+}
+
+impl FloatSummary {
+    fn of(elems: impl Iterator<Item = f64>) -> Self {
+        let mut min = f64::INFINITY;
+        let mut max = f64::NEG_INFINITY;
+        let mut nan_count = 0;
+        let mut mean = 0.0;
+        let mut i = 0;
+        let mut inf_balance = 0i64;
+        for elem in elems {
+            if elem.is_nan() {
+                nan_count += 1;
+                continue;
+            }
+            min = min.min(elem);
+            max = max.max(elem);
+            if elem.is_finite() {
+                i += 1;
+                mean += (elem - mean) / i as f64;
+            } else {
+                inf_balance += elem.signum() as i64;
+            }
+        }
+        if inf_balance != 0 {
+            mean = inf_balance.signum() as f64 * f64::INFINITY;
+        }
+        Self {
+            range: (min, max),
+            mean,
+            nan_count,
         }
     }
 }

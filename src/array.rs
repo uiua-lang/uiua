@@ -22,7 +22,7 @@ use crate::{
     },
     context::{Context, FillValue},
     cowslice::{CowSlice, cowslice},
-    grid_fmt::GridFmt,
+    grid_fmt::{GridFmt, Summarize},
 };
 
 /// Uiua's array type
@@ -1010,7 +1010,7 @@ impl<'a> FromIterator<&'a str> for Array<Boxed> {
 /// A trait for types that can be used as array elements
 #[allow(unused_variables)]
 pub trait ArrayValue:
-    Default + Clone + fmt::Debug + fmt::Display + GridFmt + ArrayCmp + Send + Sync + 'static
+    Default + Clone + fmt::Debug + fmt::Display + GridFmt + Summarize + ArrayCmp + Send + Sync + 'static
 {
     /// The type name
     const NAME: &'static str;

@@ -312,7 +312,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                     layout_shape.to_mut()[rank - 1] = 1;
                 }
 
-                let mut metagrid = fmt_array(&self.data, &self.shape, &layout_shape, params);
+                let mut metagrid = fmt_array(self, &layout_shape, params);
                 if !T::BOX_LINES || (rank == 1 && !params.multiline) {
                     add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
                 }
@@ -591,13 +591,13 @@ fn value_requires_summary(val: &Value) -> bool {
 ///  - deciding whether to use a summary
 ///  - iterating over the array's contents and formatting each scalar into a Grid
 ///  - reshaping the N-dimensional collection of formatted values into a 2-dimensional (meta)grid
-fn fmt_array<T: GridFmt + ArrayValue>(
-    data: &[T],
-    shape: &[usize],
+fn fmt_array<T: ArrayValue>(
+    array: &Array<T>,
     layout_shape: &[usize],
     params: GridFmtParams,
 ) -> Metagrid {
-    assert_eq!(data.len(), shape.iter().product::<usize>());
+    let data = &array.data;
+    let shape = &array.shape;
 
     if data.is_empty() {
         return Metagrid::from_scalar(Grid::from_utf32(shape_row(shape, T::SYMBOL)));

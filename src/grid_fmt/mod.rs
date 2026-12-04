@@ -295,6 +295,8 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                 }
             }
 
+            let is_summary = requires_summary::<T>(&self.shape);
+
             // Default array formatting
             let metagrid = metagrid.unwrap_or_else(|| {
                 let rank = self.rank();
@@ -314,12 +316,12 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
 
                 let mut metagrid = fmt_array(self, &layout_shape, params);
                 if !T::BOX_LINES || (rank == 1 && !params.multiline) {
-                    add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
+                    if !is_summary {
+                        add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
+                    }
                 }
                 metagrid
             });
-
-            let is_summary = requires_summary::<T>(&self.shape);
 
             let main_align = if is_summary {
                 ElemAlign::Center
@@ -608,21 +610,14 @@ fn fmt_array<T: ArrayValue>(
     if requires_summary::<T>(shape)
         && let Some(summary) = T::summarize(data)
     {
-        let shape_row = shape_row(shape, T::domain_symbol(data));
-
-        let mut grid = Grid::from_utf32(shape_row);
-        let grid = if rank == 1 {
-            grid.0[0].extend([':', ' ']);
-            let summary = summary.to_grid(false);
-            grid.ensure_height(summary.len_0(), true);
-            grid.join_1(summary)
+        let shape_fmt = Grid::from_utf32(shape_row(shape, T::domain_symbol(data)));
+        let multiline = rank > 1;
+        let summary_fmt = summary.to_grid(multiline);
+        return Grid(if multiline {
+            vec![vec![shape_fmt], vec![summary_fmt]]
         } else {
-            let summary = summary.to_grid(true);
-            grid.append_0(summary);
-            grid.align_center(grid.len_1());
-            grid
-        };
-        return Metagrid::from_scalar(grid);
+            vec![vec![shape_fmt, Grid::from_utf8(": "), summary_fmt]]
+        });
     }
 
     if rank == 0 {
@@ -630,11 +625,7 @@ fn fmt_array<T: ArrayValue>(
     }
 
     let cells = T::fmt_elems(data, &shape, params);
-    assert_eq!(
-        cells.len(),
-        layout_shape.iter().product::<usize>(),
-        "{layout_shape:?}, {shape:?}"
-    );
+    assert_eq!(cells.len(), layout_shape.iter().product::<usize>());
 
     let mut iter = cells.into_iter();
     let metagrid = arrange_2d(&mut iter, &layout_shape);

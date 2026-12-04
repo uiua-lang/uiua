@@ -16,6 +16,7 @@ This version is not yet released. If you are reading this on the website, then t
 - The formatter will now format text inside comments and strings that is surrounded with `\\(...)`.
 - Add [`anti ⌝`](https://www.uiua.org/docs/anti)[`&var`](https://www.uiua.org/docs/%26var) for setting environment variables
 - Add [`fill ⬚`](https://uiua.org/docs/fill) support to [`&var`](https://www.uiua.org/docs/%26var)
+- Sided [`fill ⬚`](https://uiua.org/docs/fill) now interacts with sided [`stencil ◫`](https://uiua.org/docs/stencil)
 - Add native matrix division (spelt `⌝(⊞(/+×)⊙⍉)`) as the [`anti ⌝`](https://www.uiua.org/docs/anti) to matrix multiplication (spelt `⊞(/+×)⊙⍉`)
 - Add [`"f16"`](https://en.wikipedia.org/wiki/Half-precision_floating-point_format) format to [`bytes`](https://www.uiua.org/docs/bytes)
 - Add [`hsl`](https://uiua.org/docs/hsl) and [`oklab`](https://uiua.org/docs/oklab) functions
@@ -41,7 +42,9 @@ This version is not yet released. If you are reading this on the website, then t
   - `sec`
   - `cot`
   - `avg`
-- Optimize `≡◇⧻`
+- Lots of optimizations
+  - `≡◇⧻`
+- Lots of bug fixes
 ### Website
 - Run interpreter in a web worker so it doesn't block the page.
 - Allow [`&fetch`](https://uiua.org/docs/&fetch) to run in the pad.

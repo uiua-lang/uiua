@@ -67,6 +67,7 @@ pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                     }
                 }
                 Some(side) => {
+                    let fill_side = env.value_fill().and_then(|fv| fv.side);
                     let fill = env.value_fill().map(|fv| fv.value.clone());
                     let offset = xs.row_count() % n;
                     let skip = match side {
@@ -86,11 +87,23 @@ pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                         }
                         start = n - offset;
                     }
-                    for _ in 0..win_count {
+                    for w in 0..win_count {
                         for _ in start..n {
                             env.push(rows.next().unwrap_or_else(|| fill.clone().unwrap()))
                         }
                         start = 0; // start is only not 0 for the first iteration
+                        if offset > 0
+                            && fill_side == Some(side)
+                            && match side {
+                                SubSide::Left => w + 1 == win_count,
+                                SubSide::Right => w == 0,
+                            }
+                        {
+                            env.stack_mut()[arg_bottom..].rotate_left(match side {
+                                SubSide::Left => offset,
+                                SubSide::Right => n - offset,
+                            });
+                        }
                         env.stack_mut()[arg_bottom..].reverse();
                         env.exec(f.clone())?;
                         for i in 0..f.sig.outputs() {
@@ -111,12 +124,13 @@ pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
     xs.match_fill(env.ctx());
     let has_fill = env.ctx().value_for(&xs).is_some();
     let dims = derive_dims(&size, &xs.shape, has_fill, side, env)?;
-    val_as_arr!(xs, |arr| stencil_array(arr, &dims, f, env))
+    val_as_arr!(xs, |arr| stencil_array(arr, &dims, side, f, env))
 }
 
 fn stencil_array<T: ArrayValue>(
     mut arr: Array<T>,
     dims: &[WindowDim],
+    side: Option<SubSide>,
     f: SigNode,
     env: &mut Uiua,
 ) -> UiuaResult
@@ -132,13 +146,15 @@ where
     // Determine shape stuff
     let fill = env.ctx().scalar_fill::<T>().ok();
     let mut shape_prefix = Shape::SCALAR;
-    let fill_side_count = if fill.as_ref().is_some_and(|fv| fv.side.is_some()) {
-        1
-    } else {
-        2
-    };
+    let fill_side = side
+        .map(|side| match side {
+            SubSide::Left => SubSide::Right,
+            SubSide::Right => SubSide::Left,
+        })
+        .or_else(|| fill.as_ref().and_then(|fv| fv.side));
+    let fill_side_count = if fill_side.is_some() { 1 } else { 2 };
     for (d, s) in dims.iter().zip(&arr.shape) {
-        let total_len = *s + fill_side_count * d.fill * d.stride;
+        let total_len = *s + fill_side_count * d.fill;
         shape_prefix.push((total_len + d.stride).saturating_sub(d.size) / d.stride);
     }
     let window_shape = Shape::from_iter(
@@ -246,25 +262,23 @@ where
     }
 
     let mut corner_starts: Vec<_> = dims.iter().map(|dim| dim.start as isize).collect();
-    let (fill_is_left, fill_is_right) =
-        fill.as_ref()
-            .and_then(|fv| fv.side)
-            .map_or((1, 1), |side| match side {
-                SubSide::Left => (1, 0),
-                SubSide::Right => (0, 1),
-            });
+    let (fill_is_left, fill_is_right) = fill_side.map_or((1, 1), |side| match side {
+        SubSide::Left => (1, 0),
+        SubSide::Right => (0, 1),
+    });
     for (c, d) in corner_starts.iter_mut().zip(dims) {
-        *c -= (d.fill * fill_is_left * d.stride) as isize;
+        *c -= (d.fill * fill_is_left) as isize;
     }
     let mut maxs = vec![0isize; dims.len()];
     for ((m, d), s) in maxs.iter_mut().zip(dims).zip(&arr.shape) {
-        *m = (*s + d.fill * fill_is_right * d.stride) as isize;
+        *m = (*s + d.fill * fill_is_right) as isize;
     }
     let mut corner = corner_starts.clone();
     let mut curr = corner.clone();
     let mut offset = vec![0usize; corner.len()];
     let cell_shape = Shape::from(&arr.shape[dims.len()..]);
     let cell_len = cell_shape.elements();
+    let flip_chunk_fill = side.is_some() && fill.as_ref().and_then(|fv| fv.side) == side;
     let fill = fill.map(|fv| fv.value).unwrap_or_else(T::default_scalar);
     // dbg!(&arr.shape, &dims, &shape_prefix);
     // dbg!(&window_shape, &cell_shape, &maxs);
@@ -277,6 +291,18 @@ where
                 // Update curr
                 for (i, c) in curr.iter_mut().enumerate() {
                     *c = corner[i] + offset[i] as isize;
+                    if flip_chunk_fill
+                        && (corner[i] < 0
+                            || corner[i] + dims[i].size as isize > arr.shape[i] as isize)
+                    {
+                        let d = dims[i];
+                        let shift = if corner[i] < 0 {
+                            d.fill
+                        } else {
+                            d.size - d.fill
+                        };
+                        *c = corner[i] + ((offset[i] + shift) % d.size) as isize;
+                    }
                 }
                 // Add cell
                 if let Some(i) = arr.shape.i_dims_to_flat(&curr) {
@@ -394,7 +420,7 @@ fn derive_dims(
     env: &Uiua,
 ) -> UiuaResult<Vec<WindowDim>> {
     let ints = size.as_integer_array(env, "Window size must be an array of integers")?;
-    let dims = match &*ints.shape {
+    let mut dims = match &*ints.shape {
         [] => {
             if shape.is_empty() {
                 return Err(env.error("Cannot get windows from a scalar"));
@@ -499,6 +525,14 @@ fn derive_dims(
             )));
         }
     };
+    for (d, dim) in dims.iter_mut().zip(shape) {
+        if side.is_some() && has_fill {
+            d.start = 0;
+            d.fill = (d.size - dim % d.size) % d.size;
+        } else {
+            d.fill *= d.stride;
+        }
+    }
     Ok(dims)
 }
 

@@ -2198,6 +2198,12 @@ primitive!(
     ///   : ◫⌟∘ 4 ⇡10
     /// This works for multidimensional chunking as well.
     /// ex: ◫⌞□ 2_3 °△7_7
+    /// With [fill], only the incomplete chunk is padded. A sided [fill] overrides which side of that chunk is padded.
+    /// ex: ⬚∞◫⌞∘ 4 ⇡6
+    ///   : ⬚∞◫⌟∘ 4 ⇡6
+    /// ex: # Experimental!
+    ///   : ⬚⌞∞◫⌞∘ 4 ⇡6
+    ///   : ⬚⌟∞◫⌟∘ 4 ⇡6
     ///
     /// If we want full control over the window size, stride, and fill amount, we can pass [stencil] a rank-2 array for the window size.
     /// A rank-2 array with only one row will chunk the array with non-overlapping windows.

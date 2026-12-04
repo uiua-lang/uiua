@@ -176,7 +176,7 @@ fn repeat_impl(f: SigNode, inv: Option<SigNode>, n: f64, env: &mut Uiua) -> Uiua
                 if preserve_count > 0 {
                     env.insert_stack(sig.outputs(), preserved.iter().cloned())?;
                 }
-                env.exec(f.clone())?;
+                env.exec(&f)?;
                 for (i, row) in env
                     .remove_n(excess_count, sig.args() + excess_count)?
                     .enumerate()
@@ -213,7 +213,7 @@ fn repeat_impl(f: SigNode, inv: Option<SigNode>, n: f64, env: &mut Uiua) -> Uiua
                 if preserve_count > 0 {
                     env.insert_stack(sig.outputs(), preserved.iter().cloned())?;
                 }
-                env.exec(f.clone())?;
+                env.exec(&f)?;
                 for (i, row) in env
                     .remove_n(excess_count, sig.args() + excess_count)?
                     .enumerate()

@@ -1,6 +1,7 @@
 //! The Uiua interpreter/runtime
 
 use std::{
+    borrow::Cow,
     cell::RefCell,
     collections::HashMap,
     hash::Hash,
@@ -452,9 +453,46 @@ impl UiuaExec for Node {
     }
 }
 
+impl UiuaExec for &Node {
+    fn exec(self, uiua: &mut Uiua) -> UiuaResult {
+        // Keep instruction timing on the existing execution path.
+        if uiua.rt.time_instrs {
+            return uiua.exec_impl(self.clone());
+        }
+        let res = match self {
+            Node::Run(nodes) => nodes.iter().try_for_each(|node| uiua.exec(node)),
+            Node::Prim(prim, span) => {
+                uiua.with_prim_span(*span, Some(*prim), |env| run_prim_func(prim, env))
+            }
+            Node::ImplPrim(prim, span) => uiua.with_span(*span, |env| prim.run(env)),
+            Node::Push(val, _) => {
+                uiua.rt.stack.push(val.clone());
+                Ok(())
+            }
+            _ => return uiua.exec_impl(self.clone()),
+        };
+        uiua.respect_execution_limit()?;
+        res
+    }
+}
+
 impl UiuaExec for SigNode {
     fn exec(self, uiua: &mut Uiua) -> UiuaResult {
         uiua.exec_with_span(self, 0)
+    }
+}
+
+impl UiuaExec for &SigNode {
+    fn exec(self, uiua: &mut Uiua) -> UiuaResult {
+        uiua.exec_with_frame_span(
+            Cow::Borrowed(&self.node),
+            StackFrame {
+                sig: self.sig,
+                start_height: uiua.stack_height(),
+                ..Default::default()
+            },
+            0,
+        )
     }
 }
 
@@ -494,7 +532,14 @@ impl Uiua {
             self.rt.last_time = self.rt.backend.now();
         }
         let res = match node {
-            Node::Run(nodes) => nodes.into_iter().try_for_each(|node| self.exec(node)),
+            Node::Run(mut nodes) => {
+                // Move out of unique bodies, but avoid cloning shared instructions.
+                if nodes.is_unique() {
+                    nodes.into_iter().try_for_each(|node| self.exec(node))
+                } else {
+                    nodes.iter().try_for_each(|node| self.exec(node))
+                }
+            }
             Node::Prim(prim, span) => {
                 self.with_prim_span(span, Some(prim), |env| run_prim_func(&prim, env))
             }
@@ -790,7 +835,7 @@ impl Uiua {
     fn call_with_span(&mut self, f: &Function, call_span: usize) -> UiuaResult {
         self.without_fill(|env| {
             env.exec_with_frame_span(
-                env.asm[f].clone(),
+                Cow::Owned(env.asm[f].clone()),
                 StackFrame {
                     sig: f.sig,
                     id: Some(f.id.clone()),
@@ -804,7 +849,7 @@ impl Uiua {
     }
     fn exec_with_span(&mut self, sn: SigNode, call_span: usize) -> UiuaResult {
         self.exec_with_frame_span(
-            sn.node,
+            Cow::Owned(sn.node),
             StackFrame {
                 sig: sn.sig,
                 call_span,
@@ -816,7 +861,7 @@ impl Uiua {
     }
     fn exec_with_frame_span(
         &mut self,
-        node: Node,
+        node: Cow<'_, Node>,
         frame: StackFrame,
         _call_span: usize,
     ) -> UiuaResult {
@@ -829,7 +874,10 @@ impl Uiua {
         self.rt.call_stack.push(frame);
         #[cfg(debug_assertions)]
         let node_copy = node.clone();
-        let res = self.exec(node);
+        let res = match node {
+            Cow::Owned(node) => self.exec(node),
+            Cow::Borrowed(node) => self.exec(node),
+        };
         let frame = self.rt.call_stack.pop().unwrap();
         self.rt.spans.truncate(frame.spans_start);
         if let Err(mut err) = res {

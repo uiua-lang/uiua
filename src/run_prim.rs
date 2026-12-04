@@ -371,7 +371,7 @@ pub fn run_prim_func(prim: &Primitive, env: &mut Uiua) -> UiuaResult {
     Ok(())
 }
 /// Execute a primitive as a modifier
-pub fn run_prim_mod(prim: &Primitive, mut ops: Ops, env: &mut Uiua) -> UiuaResult {
+pub fn run_prim_mod(prim: &Primitive, ops: Ops, env: &mut Uiua) -> UiuaResult {
     match prim {
         // Looping
         Primitive::Reduce => reduce::reduce(ops, 0, env)?,
@@ -431,10 +431,11 @@ pub fn run_prim_mod(prim: &Primitive, mut ops: Ops, env: &mut Uiua) -> UiuaResul
             for sn in ops.iter().rev().skip(1).rev() {
                 args.push(env.pop_n(sn.sig.args())?);
             }
-            if let Some(last) = ops.pop() {
+            let mut ops = ops.into_iter();
+            if let Some(last) = ops.next_back() {
                 env.exec(last)?;
             }
-            for (sn, args) in ops.into_iter().zip(args).rev() {
+            for (sn, args) in ops.zip(args).rev() {
                 env.push_all(args);
                 env.exec(sn)?;
             }

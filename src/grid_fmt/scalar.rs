@@ -244,6 +244,9 @@ impl GridFmt for Complex {
 #[cfg(feature = "ga")]
 impl GridFmt for crate::Multivector {
     const LIST_SAME_LINE: bool = false;
+    /// Multivectors start at 2 horizontal spaces between array elements
+    /// because an individual pretty-printed multivector
+    /// will (usually) already contain single spaces.
     const SEPARATION: usize = 2;
     const SUMMARY_MIN_ELEMS: usize = 100;
 
@@ -291,6 +294,9 @@ impl GridFmt for crate::Multivector {
 
 impl GridFmt for char {
     const FORMAT_DELIMS: (&'static str, &'static str) = ("", "");
+    /// Text arrays start at 0 separation because their "compressed" format means
+    /// that columns only need separation starting with rank 3.
+    const SEPARATION: usize = 0;
     const GRID_FMT_DELIMS: (char, char) = ('"', '"');
     const COMPRESS_LIST_GRID: bool = true;
 

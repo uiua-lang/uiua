@@ -57,7 +57,8 @@ pub trait GridFmt: Sized {
     const FORMAT_DELIMS: (&'static str, &'static str) = ("[", "]");
     /// Marker for empty lists in grid formatting
     const EMPTY_LIST_INNER: &'static str = "";
-    /// How much to separate items when formatting
+    /// Minimum amount of horizontal whitespace to insert between values.
+    /// Higher-rank columns will use one additional space per rank.
     const SEPARATION: usize = 1;
     /// Delimiters for grid formatting
     const GRID_FMT_DELIMS: (char, char) = ('[', ']');
@@ -685,8 +686,8 @@ fn arrange_2d<T: Clone>(cells: &mut impl ExactSizeIterator<Item = T>, shape: &[u
 // TODO: This logic ought to be much closer to the code for adding grid lines to arrays of boxes.
 fn add_spacing(metagrid: &mut Metagrid, shape: &[usize], separation: usize) {
     for x in (1..metagrid.len_1()).rev() {
-        let spacing = 1 + count_dividers(x - 1, shape, 0);
-        let g = Grid::from_scalar_shape(' ', (1, spacing * separation));
+        let spacing = separation + count_dividers(x - 1, shape, 0);
+        let g = Grid::from_scalar_shape(' ', (1, spacing));
         for meta_row in metagrid.rows_mut() {
             meta_row.insert(x, g.clone());
         }

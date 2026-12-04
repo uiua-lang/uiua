@@ -82,18 +82,18 @@ Complex arrays use a very similar summary format to numeric arrays, using the co
 
 ### Character Arrays `𝕌`/`@`
 
-Character arrays show the categories of characters present in the array.
+Character arrays show the categories of characters present in the array, and the count of characters from each category.
 
 The categories include:
-- `upper` - uppercase letters
-- `lower` - lowercase letters
-- `letters` - if there are both uppercase and lowercase letters, this category is used instead
+- `uppercase` - uppercase letters
+- `lowercase` - lowercase letters
+- `writing` - caseless [alphabetic](https://www.unicode.org/versions/Unicode18.0.0/core-spec/chapter-4/#G32524) characters (e.g. CJK)
 - `digits` - ASCII digits (0-9)
-- `nums` - non-ASCII digits (e.g. Arabic-Indic numerals)
+- `numbers` - non-ASCII [numeric](https://doc.rust-lang.org/stable/std/primitive.char.html#method.is_numeric) characters (e.g. Arabic-Indic numerals)
 - `punctuation` - ASCII punctuation
 - `whitespace` - any whitespace character (including other languages' spaces)
-- `control` - control code characters (only `@\0`-`@\x19` | `@\x7f`-`@\x9f`)
-- `other` - any character that doesn't fit into the categories listen above (like `@√` or `@¡`)
+- `control` - control code characters (only `@\0`-`@\x19` | `@\x7f`-`@\x9f`, excluding whitespace)
+- `other` - any character that doesn't fit into the categories listed above (like `@√` or `@¡`)
 
 ```uiua
 ♭↯200"sphinx (of black quartz) judge my vow!"

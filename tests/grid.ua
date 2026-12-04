@@ -329,15 +329,18 @@ $                    ╯
 ⍤Snapshot ¤+@b⁅∿⇡1e4
 
 $ ╭─
-$   100×140 𝕌
-$   letters
-$   digits
-$   punct
-$   whitespace
-$   control
-$   other
-$              ╯
+$      100×140 𝕌
+$   6100 lowercase
+$   1200 uppercase
+$    800 digits
+$   1300 punctuation
+$   3300 whitespace
+$   1300 other
+$                    ╯
 ⍤Snapshot ˙⊟₁₀₀ &fras "example.ua"
+
+$ [7700 @: 6500 lower, 1200 upper]
+⍤Snapshot ˙⊂₁₀₀ /◇⊂ Zodiac
 
 $ ╭─
 $   2×2×2×2×2×2×2×2×2×2 ℕ

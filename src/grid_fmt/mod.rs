@@ -21,7 +21,12 @@ mod scalar;
 mod summary;
 
 use metagrid::{Grid, Line, Metagrid};
-pub(crate) use summary::Summarize;
+pub use summary::Summarize;
+#[allow(
+    unused_imports,
+    reason = "used by unit tests + part of the Summarize trait's API"
+)]
+pub use summary::Summary;
 
 pub use scalar::{format_char_inner_pretty, format_char_inner_repr};
 

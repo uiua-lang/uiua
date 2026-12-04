@@ -20,7 +20,7 @@ pub enum Summary {
         mean: String,
         nan_count: NonZero<usize>,
     },
-    Text(Vec<&'static str>),
+    Text(Vec<(usize, &'static str, &'static str)>),
     #[cfg(feature = "ga")]
     Multivectors {
         dims: Vec<u8>,
@@ -194,16 +194,15 @@ impl Summary {
             }
             Self::Text(parts) => {
                 if multiline {
-                    let mut grid = Grid::from_utf8_rows(parts);
-                    grid.align_left(grid.len_1());
-                    grid
-                } else {
-                    let s = match parts[..] {
-                        [] => String::new(),
-                        [part] => part.to_owned(),
-                        [a, b] => format!("{a} and {b}"),
-                        _ => parts.join(", "),
+                    let row = |(n, _, name): &(usize, &str, &str)| {
+                        [&n.to_string(), " ", name].map(Grid::from_utf8).to_vec()
                     };
+                    let mut metagrid = Grid(parts.iter().map(row).collect());
+                    metagrid.align_column(0, ElemAlign::Right);
+                    metagrid.align_column(2, ElemAlign::Left);
+                    metagrid.flatten()
+                } else {
+                    let s = join(", ", parts.iter().map(|(n, name, _)| format!("{n} {name}")));
                     Grid::from_utf8(&s)
                 }
             }
@@ -378,50 +377,56 @@ impl Summarize for char {
         if let Some(s) = Summary::multiset(elems) {
             return Some(s);
         }
-        let mut parts = Vec::with_capacity(10);
-        let lowercase = elems.iter().any(|c| c.is_lowercase());
-        let uppercase = elems.iter().any(|c| c.is_uppercase());
-        let writing = elems
-            .iter()
-            .any(|c| c.is_alphabetic() && !(c.is_lowercase() || c.is_uppercase()));
-        let numeric = elems.iter().any(|c| c.is_numeric() && !c.is_ascii_digit());
-        let digit = elems.iter().any(|c| c.is_ascii_digit());
-        let punct = elems.iter().any(|c| c.is_ascii_punctuation());
-        let whitespace = elems.iter().any(|c| c.is_whitespace());
-        let control = elems.iter().any(|c| c.is_control());
-        let other = (elems.iter()).any(|c| {
-            !(c.is_lowercase()
+
+        macro_rules! count {
+            (|$c:ident| $(
+                $part:ident = $e:expr;
+            )*) => {$(
+                let $part = elems.iter().filter(|$c| $e).count();
+            )*};
+        }
+
+        count! {|c|
+            lowercase = c.is_lowercase();
+            uppercase = c.is_uppercase();
+            writing = c.is_alphabetic() && !(c.is_lowercase() || c.is_uppercase());
+
+            digit = c.is_ascii_digit();
+            numeric = c.is_numeric() && !c.is_ascii_digit() && !c.is_alphabetic();
+
+            punct = c.is_ascii_punctuation();
+            whitespace = c.is_whitespace();
+            control = c.is_control() && !c.is_whitespace();
+            other = !(
+                c.is_lowercase()
                 || c.is_uppercase()
                 || c.is_alphabetic()
                 || c.is_numeric()
                 || c.is_ascii_punctuation()
                 || c.is_whitespace()
-                || c.is_control())
-        });
-        for (cond, part) in [
-            (writing, "writing"),
-            (lowercase && uppercase, "letters"),
-            (lowercase, "lower"),
-            (uppercase, "upper"),
-        ] {
-            if cond {
-                parts.push(part);
-                break;
-            }
+                || c.is_control()
+            );
         }
-        for (cond, part) in [
-            (numeric, "nums"),
-            (digit, "digits"),
-            (punct, "punct"),
-            (whitespace, "whitespace"),
-            (control, "control"),
-            (other, "other"),
-        ] {
-            if cond {
-                parts.push(part);
-            }
-        }
-        Some(Summary::Text(parts))
+
+        let all_counts = [
+            lowercase, uppercase, writing, digit, numeric, punct, whitespace, control, other,
+        ];
+        assert_eq!(all_counts.into_iter().sum::<usize>(), elems.len());
+
+        let parts = [
+            (lowercase, "lower", "lowercase"),
+            (uppercase, "upper", "uppercase"),
+            (writing, "writing", "writing"),
+            (numeric, "nums", "numbers"),
+            (digit, "digits", "digits"),
+            (punct, "punct", "punctuation"),
+            (whitespace, "space", "whitespace"),
+            (control, "ctrl", "control"),
+            (other, "other", "other"),
+        ];
+        Some(Summary::Text(
+            parts.into_iter().filter(|&(n, _, _)| n > 0).collect(),
+        ))
     }
 }
 
@@ -493,5 +498,21 @@ impl FloatSummary {
             mean,
             nan_count,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exclusive_text_categories() {
+        let unicode = Vec::from_iter(char::MIN..=char::MAX);
+        let summary = char::summarize(&unicode).unwrap();
+        let Summary::Text(pairs) = summary else {
+            panic!("Summarizing the entirety of Unicode produced {summary:?}")
+        };
+        let total_count = pairs.iter().map(|(n, ..)| n).sum::<usize>();
+        assert_eq!(total_count, unicode.len());
     }
 }

@@ -1104,7 +1104,7 @@ impl Compiler {
                 let mut sn = self.monadic_modifier_op(modified)?.0;
                 let span = self.add_span(modified.modifier.span.clone());
                 sn.node.prepend(
-                    Node::ImplPrim(ImplPrimitive::UnBox, span)
+                    Node::ImplPrim(ImplPrimitive::UnBox(true), span)
                         .sig_node()
                         .unwrap()
                         .on_all(sn.sig.args(), span)
@@ -1947,7 +1947,7 @@ impl Compiler {
                     let node = Node::from([
                         Node::new_push(index, span),
                         Node::Prim(Primitive::Pick, span),
-                        Node::ImplPrim(ImplPrimitive::UnBox, span),
+                        Node::ImplPrim(ImplPrimitive::UnBox(false), span),
                     ]);
                     let bind = Bind {
                         index: comp.next_bindex,

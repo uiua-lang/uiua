@@ -20,8 +20,8 @@ use std::{
 use rand::prelude::*;
 
 use crate::{
-    FunctionId, ImplPrimitive, NumericSubscript, Ops, Primitive, Shape, SubSide, SysOp, Uiua,
-    UiuaErrorKind, UiuaResult,
+    FunctionId, ImplPrimitive, Node, NumericSubscript, Ops, Primitive, Shape, SigNode, SubSide,
+    SysOp, Uiua, UiuaErrorKind, UiuaResult,
     algorithm::{self, loops, reduce, table, zip, *},
     array::Array,
     boxed::Boxed,
@@ -769,9 +769,33 @@ impl ImplPrimitive {
             ImplPrimitive::GradeDecompose => env.monadic_env(Value::grade_decompose)?,
             ImplPrimitive::Primes => env.monadic_ref_env(Value::primes)?,
             ImplPrimitive::PseudoIsPrime => env.monadic_ref_env(Value::pseudo_is_prime)?,
-            ImplPrimitive::UnBox => {
+            ImplPrimitive::UnBox(_) => env.top_mut()?.unbox(),
+            ImplPrimitive::DoContent => {
                 let val = env.pop(1)?;
+                let boxed = matches!(&val, Value::Box(arr) if arr.rank() == 0);
                 env.push(val.unboxed());
+                env.push(boxed as u8);
+            }
+            ImplPrimitive::UndoContent => {
+                let boxed = env.pop(1)?.as_bool(env, "Box mark must be a boolean")?;
+                let val = env.pop(2)?;
+                env.push(val.boxed_if(boxed));
+            }
+            ImplPrimitive::UndoReduceFormat => {
+                let boxed = env.pop(1)?.as_bool(env, "Box mark must be a boolean")?;
+                let prim = if boxed {
+                    Primitive::Box
+                } else {
+                    Primitive::Identity
+                };
+                let f = SigNode::new((1, 1), Node::Prim(prim, env.span_index()));
+                groups::split_by(f, false, true, env)?;
+            }
+            &ImplPrimitive::MarkBoxed(n) => {
+                let marks: EcoVec<u8> = (env.top_n(n)?.iter().rev())
+                    .map(|val| matches!(val, Value::Box(_)) as u8)
+                    .collect();
+                env.push(marks);
             }
             ImplPrimitive::UnSort => env.monadic_mut(Value::shuffle)?,
             ImplPrimitive::UnValidate => {
@@ -1716,35 +1740,51 @@ impl ImplPrimitive {
                 let [f] = get_ops(ops, env)?;
                 table::table_sub(f, i, env)?;
             }
-            ImplPrimitive::UndoRows | ImplPrimitive::UndoInventory => {
+            ImplPrimitive::UndoRows | ImplPrimitive::UndoInventory(_) => {
                 let [f] = get_ops(ops, env)?;
-                let len = env
-                    .pop(1)?
-                    .as_nat(env, "Rows length must be a natural number")?;
-                let start = env.require_height(f.sig.args())?;
-                let inventory = matches!(self, ImplPrimitive::UndoInventory);
-                for i in 0..f.sig.args() {
-                    let val = &env.stack()[start + i];
-                    if val.row_count() != len {
-                        return Err(env.error(format!(
-                            "Cannot undo {} of length {len} when \
-                            transformed array has shape {}",
-                            if inventory {
+                let inventory = matches!(self, ImplPrimitive::UndoInventory(_));
+                let has_context = !matches!(self, ImplPrimitive::UndoInventory(false));
+                let box_marks = if inventory {
+                    Some(env.pop(1)?.as_bools(env, "Box marks must be booleans")?)
+                } else {
+                    None
+                };
+                if has_context {
+                    let len = (env.pop(1)?).as_nat(env, "Rows length must be a natural number")?;
+                    for val in env.top_n(f.sig.args())? {
+                        if val.row_count() != len {
+                            let prim = if inventory {
                                 Primitive::Inventory
                             } else {
                                 Primitive::Rows
-                            }
-                            .format(),
-                            val.shape
-                        )));
+                            };
+                            return Err(env.error(format!(
+                                "Cannot undo {} of length {len} when \
+                                transformed array has shape {}",
+                                prim.format(),
+                                val.shape
+                            )));
+                        }
                     }
-                    env.stack_mut()[start + i].reverse();
+                    for val in env.top_n_mut(f.sig.args())? {
+                        val.reverse();
+                    }
                 }
                 let outputs = f.sig.outputs();
                 zip::rows(f, 0, inventory, env)?;
-                let start = env.require_height(outputs)?;
-                for val in &mut env.stack_mut()[start..] {
-                    val.reverse();
+                if has_context {
+                    for val in env.top_n_mut(outputs)? {
+                        val.reverse();
+                    }
+                }
+                if let Some(marks) = box_marks {
+                    let mut vals = env.pop_n(outputs)?;
+                    for (mark, val) in marks.into_iter().zip(vals.iter_mut().rev()) {
+                        if !mark {
+                            val.unbox_depth(1, env)?;
+                        }
+                    }
+                    env.push_all(vals);
                 }
             }
             ImplPrimitive::BothImpl(sub) => {

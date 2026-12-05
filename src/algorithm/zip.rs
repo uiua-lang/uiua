@@ -172,11 +172,14 @@ fn f_mon_fast_fn_impl(nodes: &[Node], deep: bool, env: &Uiua) -> Option<(ValueMo
     use Primitive::*;
     Some(match nodes {
         [] => (Rc::new(|val, _, _| Ok(val)), 0),
-        // Box cannot be combined with other depth primives because
-        // it is often used to fix shape mismatches between rows.
-        // We handle it separately here.
+        // Box and UnBox cannot be combined with other depth primitives because
+        // they affect shape matching between rows.
+        // We handle them separately here.
         &[Node::Prim(Box, span)] if !deep => {
             (spanned_mon_fn(span, |v, d, _| Ok(v.box_depth(d).into())), 0)
+        }
+        &[Node::ImplPrim(ImplPrimitive::UnBox(_), span)] if !deep => {
+            (spanned_mon_fn(span, Value::unboxed_depth), 0)
         }
         &[Node::Prim(prim, span)] => {
             let f = prim_mon_fast_fn(prim, span)?;
@@ -223,7 +226,10 @@ fn f_mon_fast_fn_impl(nodes: &[Node], deep: bool, env: &Uiua) -> Option<(ValueMo
             }),
             0,
         ),
-        [Node::ImplPrim(ImplPrimitive::UnBox, _), Node::Prim(Len, _)] => (
+        [
+            Node::ImplPrim(ImplPrimitive::UnBox(_), _),
+            Node::Prim(Len, _),
+        ] => (
             Rc::new(move |val, depth, env| {
                 let depth = depth.min(val.rank());
                 let shape: crate::Shape = val.shape.iter().take(depth).copied().collect();

@@ -220,6 +220,42 @@ impl Value {
         arr.meta.set_per_meta(per_meta);
         arr
     }
+    pub(crate) fn unbox_depth(&mut self, depth: usize, env: &Uiua) -> UiuaResult {
+        if depth == 0 {
+            self.unbox();
+            return Ok(());
+        }
+        let Value::Box(arr) = self else {
+            return Ok(());
+        };
+        if depth < arr.rank() {
+            return Ok(());
+        }
+        let mut arr = take(arr);
+        let per_meta = arr.meta.take_per_meta();
+        let mut shape = arr.shape;
+        let mut val = if shape.is_empty() {
+            arr.data.into_iter().next().unwrap().0
+        } else if arr.data.is_empty() {
+            // Special case needed for some useful unbox behavior
+            shape.push(0);
+            Array::<f64>::new(shape, []).into()
+        } else {
+            let values: Vec<_> = arr.data.into_iter().map(|Boxed(val)| val).collect();
+            let mut val = Self::from_row_values(values, env.ctx())?;
+            shape.extend_from_slice(&val.shape[1..]);
+            val.shape = shape;
+            val
+        };
+        val.meta.set_per_meta(per_meta);
+        val.validate();
+        *self = val;
+        Ok(())
+    }
+    pub(crate) fn unboxed_depth(mut self, depth: usize, env: &Uiua) -> UiuaResult<Self> {
+        self.unbox_depth(depth, env)?;
+        Ok(self)
+    }
     /// Attempt to parse the value into a number
     pub fn parse_num(mut self, env: &Uiua) -> UiuaResult<Self> {
         let per_meta = self.meta.take_per_meta();

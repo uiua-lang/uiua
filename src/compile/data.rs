@@ -321,7 +321,7 @@ impl Compiler {
             node.push(Node::Prim(Primitive::Pick, span));
             node = Node::TrackCaller(node.sig_node().unwrap().into());
             if boxed {
-                node.push(Node::ImplPrim(ImplPrimitive::UnBox, span));
+                node.push(Node::ImplPrim(ImplPrimitive::UnBox(false), span));
                 node.push(Node::RemoveLabel(Some(field.name.clone()), span));
             }
             // Add validator

@@ -1333,6 +1333,9 @@ primitive!(
     /// ex: PrepLen ← $"_ _"⊸⧻
     ///   : ⊜□⊸≠@  $ Prepend the word length
     ///   : ⊸⍚PrepLen
+    /// In [under], outputs are always boxed regardless of whether the original arguments were boxed.
+    /// ex: ⍜∩°□⊟∘ 1 □2
+    ///   : ⍜∩°□⊟∘ 1 □2
     /// If you do not need to re-[box] the result, you can use [content] instead.
     /// [content] [un][box]es all box elements that are passed to a function before calling it.
     /// ex: {1_2_3 9_2 5_5_5_5}
@@ -2059,9 +2062,9 @@ primitive!(
     /// For a box and non-box array, [inventory] will unbox the box array's rows and then re-box the results.
     /// ex: ⍚⊂ {"a" "bc" "def"} "123"
     ///
-    /// A common use case is in conjunction with [under] and boxing array notation as a sort of n-wise [both].
-    /// ex: {⍜ {⊙⊙∘}⍚⊂    1_2 3_4_5 6_7_8_9 10}
-    ///   : {⍜⊙{⊙⊙∘}⍚⊂ 10 1_2 3_4_5 6_7_8_9   }
+    /// In [under], result rows are re-boxed only for arguments that were box arrays.
+    /// ex: ⍜⍚∘∘ [1_2 3_4]
+    ///   : ⍜⍚∘∘ {1_2 3_4}
     ///
     /// Subscripted [inventory] operates on rank-N subarrays.
     /// ex: ⍚₀∘ °△2_3_4
@@ -2413,6 +2416,8 @@ primitive!(
     /// [content] is also good for deriving data from an array of boxes
     /// ex: ≡◇⧻ {"These" "are" "some" "words"}
     /// ex: ≡◇/+ {3_0_1 5 2_7}
+    /// In [under], outputs are boxed only where the original arguments were boxed.
+    /// ex: ⍜◇⊟∘ 1 □2
     ([1], Content, OtherModifier, ("content", '◇')),
     /// Call a function skipping the second argument
     ///

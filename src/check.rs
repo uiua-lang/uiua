@@ -571,7 +571,10 @@ impl VirtualEnv {
                     let [sig] = get_args(args)?;
                     self.handle_sig(sig);
                 }
-                UndoRows | UndoInventory => {
+                UndoRows | UndoInventory(_) => {
+                    if matches!(prim, UndoInventory(true)) {
+                        self.handle_args_outputs(1, 0);
+                    }
                     let [f] = get_args_nodes(args)?;
                     self.stack.pop();
                     self.sig_node(f)?;

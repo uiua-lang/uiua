@@ -387,7 +387,7 @@ fn any_nodes_are_unboxes(nodes: &[Node]) -> bool {
     use {ImplPrimitive::*, Node::*, Primitive::*};
     nodes.iter().any(|node| match node {
         Run(nodes) => any_nodes_are_unboxes(nodes),
-        ImplPrim(UnBox, _) => true,
+        ImplPrim(UnBox(_), _) | ImplPrim(DoContent, _) => true,
         Mod(Dip | Both, args, _) if args.len() == 1 => any_nodes_are_unboxes(&args[0].node),
         _ => false,
     })

@@ -263,7 +263,7 @@ impl Optimization for ReduceContentOpt {
             let [f] = args.as_slice() else {
                 return None;
             };
-            let Some(UnBox) = f.node.as_impl_primitive() else {
+            let Some(UnBox(_)) = f.node.as_impl_primitive() else {
                 return None;
             };
             let inner = Node::from(rest).sig_node().unwrap();

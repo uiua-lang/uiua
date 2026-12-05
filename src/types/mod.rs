@@ -1180,7 +1180,7 @@ impl<'a> TypeEnv<'a> {
                     self.push(x);
                     self.monadic_pervasive(Scalar::complex_im, complex_im::num)?;
                 }
-                UnBox => {
+                UnBox(_) => {
                     self.type_hint([Scalar::Box(ScalarBox::Any).any_shape()]);
                     let x = self.pop(1)?;
                     self.push(x.unboxed());

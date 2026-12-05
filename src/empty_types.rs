@@ -355,7 +355,7 @@ impl TypeRt<'_> {
                 _ => return Err(TypeError::NotSupported),
             },
             Node::ImplPrim(prim, _) => match prim {
-                ImplPrimitive::UnBox => {
+                ImplPrimitive::UnBox(_) => {
                     let x = self.pop()?;
                     self.stack.push(x.unboxed());
                 }

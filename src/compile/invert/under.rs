@@ -106,6 +106,8 @@ static UNDER_PATTERNS: &[&dyn UnderPattern] = &[
     &ForkPat,
     &BracketPat,
     &BothPat,
+    &UnBoxPat,
+    &ReduceFormatPat,
     &Trivial,
     &SwitchPat,
     &PartitionPat,
@@ -641,6 +643,35 @@ under!(
     }
 );
 
+under!(UnBoxPat, input, _, _, _, ImplPrim(UnBox(true), span), {
+    Ok((
+        input,
+        Node::from([ImplPrim(DoContent, span), PushUnder(1, span)]),
+        Node::from([PopUnder(1, span), ImplPrim(UndoContent, span)]),
+    ))
+});
+
+under!(ReduceFormatPat, input, _, _, _, Reduce, span, [f], {
+    let Format(parts, fmt_span) = &f.node else {
+        return generic();
+    };
+    if parts.len() != 3 || !parts[0].is_empty() || !parts[2].is_empty() {
+        return Err(InversionError::ReduceFormat);
+    }
+    let before = Node::from([
+        ImplPrim(MarkBoxed(1), span),
+        Prim(First, span),
+        PushUnder(1, span),
+        Mod(Reduce, eco_vec![f.clone()], span),
+    ]);
+    let after = Node::from([
+        Node::new_push(parts[1].as_str(), span),
+        PopUnder(1, span),
+        ImplPrim(UndoReduceFormat, *fmt_span),
+    ]);
+    Ok((input, before, after))
+});
+
 under!(EachPat, input, g_sig, inverse, asm, Each, span, [f], {
     let (f_before, f_after) = f.under_inverse(g_sig, inverse, asm)?;
     let befores = Mod(Each, eco_vec![f_before], span);
@@ -656,10 +687,19 @@ under!(RowsPat, input, g_sig, inverse, asm, {
         return generic();
     };
     let (f_before, f_after) = f.under_inverse(g_sig, inverse, asm)?;
-    let (befores, afters) = if f_before.sig.under() == (0, 0) && f_after.sig.under() == (0, 0) {
+    let inventory = *prim == Inventory;
+    let has_context = f_before.sig.under() != (0, 0) || f_after.sig.under() != (0, 0);
+    let (mut befores, afters) = if !has_context {
         (
             Mod(*prim, eco_vec![f_before], *span),
-            Mod(*prim, eco_vec![f_after], *span),
+            if inventory {
+                Node::from([
+                    PopUnder(1, *span),
+                    ImplMod(UndoInventory(false), eco_vec![f_after], *span),
+                ])
+            } else {
+                Mod(*prim, eco_vec![f_after], *span)
+            },
         )
     } else {
         let befores = Node::from_iter([
@@ -669,19 +709,27 @@ under!(RowsPat, input, g_sig, inverse, asm, {
                 eco_vec![Mod(*prim, eco_vec![f_before], *span).sig_node()?],
                 *span,
             ),
-            PushUnder(1, *span),
         ]);
         let undo_prim = if matches!(*prim, Rows) {
             UndoRows
         } else {
-            UndoInventory
+            UndoInventory(true)
         };
-        let afters = Node::from_iter([
-            PopUnder(1, *span),
+        let afters = Node::from([
+            PopUnder(1 + inventory as usize, *span),
             ImplMod(undo_prim, eco_vec![f_after], *span),
         ]);
         (befores, afters)
     };
+    if inventory {
+        befores = Node::from([
+            ImplPrim(MarkBoxed(f.sig.args()), *span),
+            befores.sig_node()?.dipped(1, *span).node,
+            PushUnder(1 + has_context as usize, *span),
+        ]);
+    } else if has_context {
+        befores.push(PushUnder(1, *span));
+    }
 
     Ok((input, befores, afters))
 });

@@ -44,6 +44,8 @@ macro_rules! impl_primitive {
             MaxRowCount(usize),
             /// Push the maximum rank of N values
             MaxRank(usize),
+            /// Push the box states of N values
+            MarkBoxed(usize),
             BothImpl(Subscript<u32>),
             UnBothImpl(Subscript<u32>),
         }
@@ -59,6 +61,7 @@ macro_rules! impl_primitive {
                     ImplPrimitive::ReduceDepth(_) => 1,
                     ImplPrimitive::StackN { n, .. } => *n,
                     ImplPrimitive::MaxRowCount(n) | ImplPrimitive::MaxRank(n) => *n,
+                    ImplPrimitive::MarkBoxed(n) => *n,
                     ImplPrimitive::SidedEncodeBytes(_) | ImplPrimitive::DecodeBytes(_) => 2,
                     ImplPrimitive::MultiJoin(n) => *n,
                     _ => return None
@@ -72,6 +75,7 @@ macro_rules! impl_primitive {
                     ImplPrimitive::UndoRotate(n) => *n,
                     ImplPrimitive::StackN { n, .. } => *n,
                     ImplPrimitive::MaxRowCount(n) | ImplPrimitive::MaxRank(n) => *n + 1,
+                    ImplPrimitive::MarkBoxed(n) => *n + 1,
                     ImplPrimitive::SidedEncodeBytes(_) | ImplPrimitive::DecodeBytes(_) => 1,
                     _ if self.modifier_args().is_some() => return None,
                     _ => 1
@@ -139,7 +143,10 @@ impl_primitive!(
     (1, Primes),
     (1, PseudoIsPrime),
     (1, GradeDecompose),
-    (1, UnBox),
+    /// true for content
+    (1, UnBox(bool)),
+    (1(2), DoContent),
+    (2, UndoContent),
     (2, AntiDrop),
     (2, AntiSelect),
     (2, AntiPick),
@@ -213,7 +220,7 @@ impl_primitive!(
     (1(0), TryClose),
     ([2], UnBracket),
     ([1], UndoRows),
-    ([1], UndoInventory),
+    ([1], UndoInventory(bool)),
     (2, SetSign),
     // Optimizations
     (1, FirstMinIndex),
@@ -250,6 +257,7 @@ impl_primitive!(
     (2[1], SplitByScalar),
     (2[1], SplitBy),
     (2[1], SplitByKeepEmpty),
+    (3, UndoReduceFormat),
     (2, AbsComplex),
     (1, SquareAbs),
     (1, NegAbs),

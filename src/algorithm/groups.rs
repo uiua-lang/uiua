@@ -10,7 +10,7 @@ use crate::{
     Value, cowslice::CowSlice, empty_types::push_empty_rows_value, get_ops, val_as_arr,
 };
 
-use super::multi_output;
+use super::{ValueAcc, value_accs};
 
 pub fn split_by(f: SigNode, by_scalar: bool, keep_empty: bool, env: &mut Uiua) -> UiuaResult {
     let delim = env.pop(1)?;
@@ -68,19 +68,19 @@ pub fn split_by(f: SigNode, by_scalar: bool, keep_empty: bool, env: &mut Uiua) -
             let val = env.rows_to_value(parts)?;
             env.push(val);
         } else {
-            let mut outputs = multi_output(f.sig.outputs(), Vec::new());
+            let mut outputs = value_accs(f.sig.outputs(), 0);
             env.without_fill(|env| -> UiuaResult {
                 for part in parts {
                     env.push(part);
-                    env.exec(f.clone())?;
+                    env.exec(&f)?;
                     for i in 0..f.sig.outputs() {
-                        outputs[i].push(env.pop("split by output")?);
+                        outputs[i].push(env.pop("split by output")?, env)?;
                     }
                 }
                 Ok(())
             })?;
             for outputs in outputs.into_iter().rev() {
-                let val = env.rows_to_value(outputs)?;
+                let val = outputs.finish();
                 env.push(val);
             }
         }
@@ -438,7 +438,7 @@ pub fn undo_partition_part1(ops: Ops, env: &mut Uiua) -> UiuaResult {
     let mut untransformed = Vec::with_capacity(partitioned.row_count());
     for row in partitioned.into_rows().rev() {
         env.push(row);
-        env.exec(f.clone())?;
+        env.exec(&f)?;
         untransformed.push(Boxed(env.pop("unpartitioned row")?));
     }
     env.push(Array::from_iter(untransformed.into_iter().rev()));
@@ -484,18 +484,21 @@ pub fn undo_partition_part2(env: &mut Uiua) -> UiuaResult {
 
         // Unpartition
         let mut untransformed_rows = untransformed.into_rows().map(Value::unboxed);
-        let mut unpartitioned = Vec::with_capacity(marker_partitions.len() * original.row_len());
+        let mut unpartitioned = ValueAcc::with_capacity(original.row_count());
         let mut original_offset = 0;
         for (marker, part_len) in marker_partitions {
             if marker > 0 {
-                unpartitioned.extend(untransformed_rows.next().unwrap().into_rows());
+                for row in untransformed_rows.next().unwrap().into_rows() {
+                    unpartitioned.push(row, env)?;
+                }
             } else {
-                unpartitioned
-                    .extend((original_offset..original_offset + part_len).map(|i| original.row(i)));
+                for i in original_offset..original_offset + part_len {
+                    unpartitioned.push(original.row(i), env)?;
+                }
             }
             original_offset += part_len;
         }
-        env.push(env.rows_to_value(unpartitioned)?);
+        env.push(unpartitioned.finish());
     } else {
         let row_shape: Shape = original.shape[markers.rank()..].into();
         let indices = multi_partition_indices(&markers);
@@ -687,7 +690,7 @@ pub fn undo_group_part1(ops: Ops, env: &mut Uiua) -> UiuaResult {
     let mut ungrouped_rows = Vec::with_capacity(grouped.row_count());
     for mut row in grouped.into_rows().rev() {
         env.push(row);
-        env.exec(f.clone())?;
+        env.exec(&f)?;
         row = env.pop("ungrouped row")?;
         ungrouped_rows.push(Boxed(row));
     }
@@ -738,7 +741,7 @@ pub fn undo_group_part2(env: &mut Uiua) -> UiuaResult {
             },
         )
     }
-    let mut assembled = Vec::with_capacity(indices.element_count() * original.row_len());
+    let mut assembled = ValueAcc::with_capacity(indices.element_count());
     let depth = indices.rank().saturating_sub(1);
     for (i, &index) in indices.data.iter().enumerate() {
         let original_row = original.depth_row(depth, i);
@@ -749,15 +752,15 @@ pub fn undo_group_part2(env: &mut Uiua) -> UiuaResult {
                 })?,
                 Err(row) => row.clone(),
             };
-            assembled.push(ungrouped_row);
+            assembled.push(ungrouped_row, env)?;
         } else {
-            assembled.push(original_row);
+            assembled.push(original_row, env)?;
         }
     }
     if (ungrouped.into_iter()).any(|row| row.is_ok_and(|mut row| row.next().is_some())) {
         return Err(env.error("A group's length was modified between grouping and ungrouping"));
     }
-    let mut val = env.rows_to_value(assembled)?;
+    let mut val = assembled.finish();
     val.shape.remove(0);
     for &dim in indices.shape.iter().rev() {
         val.shape.prepend(dim);
@@ -860,16 +863,16 @@ where
             })
         })
         .collect();
-    let mut rows = multi_output(sig.outputs(), Vec::with_capacity(groups.len()));
+    let mut rows = value_accs(sig.outputs(), group_count);
     env.without_fill(|env| -> UiuaResult {
         for _ in 0..group_count {
             for group in groups.iter_mut().rev() {
                 env.push(group.next().unwrap());
             }
-            env.exec(f.clone())?;
+            env.exec(&f)?;
             for i in 0..sig.outputs() {
                 let value = env.pop((prim.format(), "'s function result"))?;
-                rows[i].push(value);
+                rows[i].push(value, env)?;
             }
             if sig.args() == 0 {
                 env.pop("excess value")?;
@@ -878,7 +881,7 @@ where
         Ok(())
     })?;
     for rows in rows.into_iter().rev() {
-        let mut val = env.rows_to_value(rows)?;
+        let mut val = rows.finish();
         if is_scalar {
             val.undo_fix();
         }
@@ -898,18 +901,20 @@ pub fn un_group(f: SigNode, env: &mut Uiua) -> UiuaResult {
     }
     let x = env.pop(1)?;
     let mut indices = EcoVec::with_capacity(x.row_count());
-    let mut ungrouped = Vec::with_capacity(x.row_count());
+    let mut ungrouped = ValueAcc::with_capacity(x.row_count());
     for (i, row) in x.into_rows().enumerate() {
         env.push(row);
-        env.exec(f.clone())?;
+        env.exec(&f)?;
         let val = env.pop("ungrouped value")?;
         let count = val.row_count();
         for _ in 0..count {
             indices.push(i as f64);
         }
-        ungrouped.extend(val.into_rows());
+        for row in val.into_rows() {
+            ungrouped.push(row, env)?;
+        }
     }
-    env.push(env.rows_to_value(ungrouped)?);
+    env.push(ungrouped.finish());
     env.push(Array::from(indices));
     Ok(())
 }
@@ -925,42 +930,46 @@ pub fn un_partition(f: SigNode, env: &mut Uiua) -> UiuaResult {
     }
     let x = env.pop(1)?;
     let mut indices = EcoVec::with_capacity(x.row_count());
-    let mut unpartitioned = Vec::with_capacity(x.row_count());
+    let mut unpartitioned = ValueAcc::with_capacity(x.row_count());
     if let Some(fill) = env.value_fill().map(|fv| fv.value.clone()) {
         for (i, row) in x.into_rows().enumerate() {
             env.push(row);
-            env.exec(f.clone())?;
+            env.exec(&f)?;
             let val = env.pop("unpartitioned value")?;
             let count = val.row_count();
             if i > 0 {
                 if fill.rank() == val.rank() {
                     for row in fill.rows() {
                         indices.push(0.0);
-                        unpartitioned.push(row.clone());
+                        unpartitioned.push(row.clone(), env)?;
                     }
                 } else {
                     indices.push(0.0);
-                    unpartitioned.push(fill.clone());
+                    unpartitioned.push(fill.clone(), env)?;
                 }
             }
             for _ in 0..count {
                 indices.push(1.0);
             }
-            unpartitioned.extend(val.into_rows());
+            for row in val.into_rows() {
+                unpartitioned.push(row, env)?;
+            }
         }
     } else {
         for (i, row) in x.into_rows().enumerate() {
             env.push(row);
-            env.exec(f.clone())?;
+            env.exec(&f)?;
             let val = env.pop("unpartitioned value")?;
             let count = val.row_count();
             for _ in 0..count {
                 indices.push((i + 1) as f64);
             }
-            unpartitioned.extend(val.into_rows());
+            for row in val.into_rows() {
+                unpartitioned.push(row, env)?;
+            }
         }
     }
-    env.push(env.rows_to_value(unpartitioned)?);
+    env.push(unpartitioned.finish());
     env.push(Array::from(indices));
     Ok(())
 }

@@ -10,7 +10,7 @@ use crate::{
     value::Value,
 };
 
-use super::{multi_output, validate_size_impl};
+use super::{validate_size_impl, value_accs};
 
 pub fn flip<A, B, C>(f: impl Fn(A, B) -> C + Copy) -> impl Fn(B, A) -> C + Copy {
     move |b, a| f(a, b)
@@ -103,7 +103,7 @@ fn rep_recur(f: SigNode, inv: Option<SigNode>, mut args: Vec<Value>, env: &mut U
         is_empty,
         ..
     } = fixed_rows(Primitive::Repeat.format(), f.sig.outputs(), args, env)?;
-    let mut new_values = multi_output(f.sig.outputs(), Vec::new());
+    let mut new_values = value_accs(f.sig.outputs(), row_count);
     for _ in 0..row_count {
         let args: Vec<_> = rows
             .iter_mut()
@@ -114,11 +114,11 @@ fn rep_recur(f: SigNode, inv: Option<SigNode>, mut args: Vec<Value>, env: &mut U
             .collect();
         rep_recur(f.clone(), inv.clone(), args, env)?;
         for i in 0..f.sig.outputs() {
-            new_values[i].push(env.pop("rows's function result")?);
+            new_values[i].push(env.pop("rows's function result")?, env)?;
         }
     }
     for new_values in new_values.into_iter().rev() {
-        let mut rowsed = env.rows_to_value(new_values)?;
+        let mut rowsed = new_values.finish();
         if is_empty {
             rowsed.pop_row();
         }
@@ -159,7 +159,7 @@ fn repeat_impl(f: SigNode, inv: Option<SigNode>, n: f64, env: &mut Uiua) -> Uiua
     let excess_count = sig.outputs().saturating_sub(sig.args());
     let preserve_count = sig.args().saturating_sub(sig.outputs());
     let preserved = env.copy_n_down(preserve_count, f.sig.args())?;
-    let mut excess_rows = vec![Vec::new(); excess_count];
+    let mut excess_rows = value_accs(excess_count, 0);
     let mut convergence_count = 0;
     env.without_fill(|env| -> UiuaResult {
         if n.is_infinite() {
@@ -177,11 +177,11 @@ fn repeat_impl(f: SigNode, inv: Option<SigNode>, n: f64, env: &mut Uiua) -> Uiua
                     env.insert_stack(sig.outputs(), preserved.iter().cloned())?;
                 }
                 env.exec(&f)?;
-                for (i, row) in env
+                let removed: super::MultiOutput<Value> = env
                     .remove_n(excess_count, sig.args() + excess_count)?
-                    .enumerate()
-                {
-                    excess_rows[i].push(row);
+                    .collect();
+                for (i, row) in removed.into_iter().enumerate() {
+                    excess_rows[i].push(row, env)?;
                 }
                 let next = env.pop("converging function result")?;
                 let converged = next == prev;
@@ -214,11 +214,11 @@ fn repeat_impl(f: SigNode, inv: Option<SigNode>, n: f64, env: &mut Uiua) -> Uiua
                     env.insert_stack(sig.outputs(), preserved.iter().cloned())?;
                 }
                 env.exec(&f)?;
-                for (i, row) in env
+                let removed: super::MultiOutput<Value> = env
                     .remove_n(excess_count, sig.args() + excess_count)?
-                    .enumerate()
-                {
-                    excess_rows[i].push(row);
+                    .collect();
+                for (i, row) in removed.into_iter().enumerate() {
+                    excess_rows[i].push(row, env)?;
                 }
             }
         }
@@ -233,7 +233,7 @@ fn repeat_impl(f: SigNode, inv: Option<SigNode>, n: f64, env: &mut Uiua) -> Uiua
     // Collect excess values
     for rows in excess_rows.into_iter().rev() {
         env.respect_execution_limit()?;
-        let new_val = env.rows_to_value(rows)?;
+        let new_val = rows.finish();
         env.push(new_val);
     }
     Ok(convergence_count)
@@ -258,7 +258,7 @@ pub fn do_(ops: Ops, env: &mut Uiua) -> UiuaResult {
     );
     let comp_sig = body.sig.compose(cond_sub_sig);
     let excess_count = comp_sig.outputs().saturating_sub(comp_sig.args());
-    let mut excess_rows = vec![Vec::new(); excess_count];
+    let mut excess_rows = value_accs(excess_count, 0);
     let preserve_count = comp_sig.args().saturating_sub(comp_sig.outputs());
     let preserved = env.copy_n_down(preserve_count, comp_sig.args())?;
     loop {
@@ -272,7 +272,7 @@ pub fn do_(ops: Ops, env: &mut Uiua) -> UiuaResult {
         // Copy necessary condition args
         env.dup_values(copy_count, copy_count)?;
         // Call condition
-        env.exec(cond.clone())?;
+        env.exec(&cond)?;
         // Break if condition is false
         if let Some(err) = cond_sig_err {
             return Err(err);
@@ -285,12 +285,12 @@ pub fn do_(ops: Ops, env: &mut Uiua) -> UiuaResult {
         if preserve_count > 0 {
             env.insert_stack(comp_sig.outputs(), preserved.iter().cloned())?;
         }
-        env.exec(body.clone())?;
-        for (i, row) in env
+        env.exec(&body)?;
+        let removed: super::MultiOutput<Value> = env
             .remove_n(excess_count, comp_sig.args() + excess_count)?
-            .enumerate()
-        {
-            excess_rows[i].push(row);
+            .collect();
+        for (i, row) in removed.into_iter().enumerate() {
+            excess_rows[i].push(row, env)?;
         }
     }
     // Remove preserved/excess values
@@ -301,7 +301,7 @@ pub fn do_(ops: Ops, env: &mut Uiua) -> UiuaResult {
     }
     // Collect excess values
     for rows in excess_rows.into_iter().rev() {
-        let new_val = env.rows_to_value(rows)?;
+        let new_val = rows.finish();
         env.push(new_val);
     }
     Ok(())

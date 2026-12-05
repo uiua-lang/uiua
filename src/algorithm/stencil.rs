@@ -16,7 +16,7 @@ use crate::{
     val_as_arr,
 };
 
-use super::{Ops, get_ops, loops::flip, multi_output};
+use super::{Ops, ValueAcc, get_ops, loops::flip, value_accs};
 
 pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
     let [f] = get_ops(ops, env)?;
@@ -53,7 +53,7 @@ pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                 Some(_) => (xs.row_count() + env.value_fill().is_some() as usize * (n - 1)) / n,
                 None => xs.row_count() - (n - 1),
             };
-            let mut new_rows = multi_output(f.sig.outputs(), Vec::with_capacity(win_count));
+            let mut new_rows = value_accs(f.sig.outputs(), win_count);
             match side {
                 None => {
                     for w in 0..win_count {
@@ -62,7 +62,7 @@ pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                         }
                         env.exec(f.clone())?;
                         for i in 0..f.sig.outputs() {
-                            new_rows[i].push(env.pop("stencil's function result")?);
+                            new_rows[i].push(env.pop("stencil's function result")?, env)?;
                         }
                     }
                 }
@@ -107,13 +107,13 @@ pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                         env.stack_mut()[arg_bottom..].reverse();
                         env.exec(f.clone())?;
                         for i in 0..f.sig.outputs() {
-                            new_rows[i].push(env.pop("stencil's function result")?);
+                            new_rows[i].push(env.pop("stencil's function result")?, env)?;
                         }
                     }
                 }
             }
             for new_rows in new_rows.into_iter().rev() {
-                env.push(env.rows_to_value(new_rows)?);
+                env.push(new_rows.finish());
             }
             Ok(())
         };
@@ -140,7 +140,7 @@ where
     enum WindowAction<T> {
         Id(EcoVec<T>, Option<(ValueMonFn, usize)>),
         Box(EcoVec<Boxed>, EcoVec<T>),
-        Default(MultiOutput<Vec<Value>>, EcoVec<T>),
+        Default(MultiOutput<ValueAcc>, EcoVec<T>),
     }
 
     // Determine shape stuff
@@ -186,7 +186,10 @@ where
             {
                 WindowAction::Id(EcoVec::with_capacity(size), Some(f))
             } else {
-                WindowAction::Default(multi_output(f.sig.outputs(), Vec::new()), EcoVec::new())
+                WindowAction::Default(
+                    value_accs(f.sig.outputs(), shape_prefix.elements()),
+                    EcoVec::new(),
+                )
             }
         }
     };
@@ -343,7 +346,7 @@ where
                     env.push(arr);
                     env.exec(f.clone())?;
                     for i in 0..f.sig.outputs() {
-                        output[i].push(env.pop("stencil's function result")?);
+                        output[i].push(env.pop("stencil's function result")?, env)?;
                     }
                 }
             }
@@ -374,7 +377,7 @@ where
             }
             WindowAction::Default(outputs, _) => {
                 for rows in outputs.into_iter().rev() {
-                    let mut val = env.rows_to_value(rows)?;
+                    let mut val = rows.finish();
                     let mut new_shape = shape_prefix.clone();
                     new_shape.extend_from_slice(&val.shape[1..]);
                     val.shape = new_shape;
@@ -696,7 +699,7 @@ fn generic_adjacent(f: SigNode, mut xs: Value, n: usize, env: &mut Uiua) -> Uiua
     let win_count = xs.row_count() - (n - 1);
     let mut rows = xs.into_rows();
     let mut window = VecDeque::with_capacity(n);
-    let mut new_rows = Vec::with_capacity(win_count);
+    let mut new_rows = ValueAcc::with_capacity(win_count);
     window.extend(rows.by_ref().take(n));
     for _ in 0..win_count {
         let mut acc = window.pop_front().unwrap();
@@ -706,9 +709,9 @@ fn generic_adjacent(f: SigNode, mut xs: Value, n: usize, env: &mut Uiua) -> Uiua
             env.exec(f.clone())?;
             acc = env.pop("adjacent function result")?;
         }
-        new_rows.push(acc);
+        new_rows.push(acc, env)?;
         window.extend(rows.next());
     }
-    env.push(env.rows_to_value(new_rows)?);
+    env.push(new_rows.finish());
     Ok(())
 }

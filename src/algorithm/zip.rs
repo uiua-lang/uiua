@@ -20,7 +20,7 @@ use crate::{
     value::Value,
 };
 
-use super::{FixedRowsData, MultiOutput, ValueAcc, fill_value_shapes, fixed_rows};
+use super::{FixedRowsData, MultiOutput, ValueAcc, fill_value_shapes, fixed_rows, value_accs};
 
 pub(crate) type ValueMonFn = Rc<dyn Fn(Value, usize, &mut Uiua) -> UiuaResult<Value>>;
 type ValueMon2Fn = Box<dyn Fn(Value, usize, &mut Uiua) -> UiuaResult<(Value, Value)>>;
@@ -656,12 +656,6 @@ pub fn rows(f: SigNode, depth: usize, inv: bool, env: &mut Uiua) -> UiuaResult {
             rowsn(f, args, depth, inv, env)
         }
     }
-}
-
-fn value_accs(outputs: usize, capacity: usize) -> MultiOutput<ValueAcc> {
-    (0..outputs)
-        .map(|_| ValueAcc::with_capacity(capacity))
-        .collect()
 }
 
 fn collect_outputs(

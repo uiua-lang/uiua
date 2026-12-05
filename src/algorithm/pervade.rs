@@ -14,7 +14,7 @@ use crate::{
     context::FillValue,
 };
 
-use super::{MultiOutput, multi_output};
+use super::{MultiOutput, ValueAcc, value_accs};
 
 pub trait PervasiveFn<A, B> {
     type Output;
@@ -732,26 +732,27 @@ pub(crate) fn bin_pervade_values(
         mut b: Value,
         a_fill: Option<&Value>,
         b_fill: Option<&Value>,
-        outputs: &mut MultiOutput<Vec<Value>>,
+        outputs: &mut MultiOutput<ValueAcc>,
         env: &mut Uiua,
         mut f: impl FnMut(Value, Value, &mut Uiua) -> UiuaResult<MultiOutput<Value>> + Clone,
     ) -> UiuaResult
 where {
-        let mut add_outputs = |news: MultiOutput<Value>| {
+        let mut add_outputs = |news: MultiOutput<Value>, env: &mut Uiua| -> UiuaResult {
             for (output, new) in outputs.iter_mut().zip(news) {
-                output.push(new);
+                output.push(new, env)?;
             }
+            Ok(())
         };
         match (&*a.shape, &*b.shape) {
-            ([], []) => add_outputs(f(a, b, env)?),
+            ([], []) => add_outputs(f(a, b, env)?, env)?,
             ([], [_]) => {
                 for b in b.into_rows() {
-                    add_outputs(f(a.clone(), b, env)?);
+                    add_outputs(f(a.clone(), b, env)?, env)?;
                 }
             }
             ([_], []) => {
                 for a in a.into_rows() {
-                    add_outputs(f(a, b.clone(), env)?);
+                    add_outputs(f(a, b.clone(), env)?, env)?;
                 }
             }
             ([], [_, ..]) => {
@@ -813,7 +814,7 @@ where {
         Ok(())
     }
 
-    let mut outputs = multi_output(outputs, Vec::new());
+    let mut outputs = value_accs(outputs, new_shape.elements());
     recur(
         a,
         b,
@@ -826,7 +827,7 @@ where {
 
     let mut new_values = MultiOutput::new();
     for output in outputs {
-        let mut new_val = env.rows_to_value(output)?;
+        let mut new_val = output.finish();
         let mut this_shape = new_shape.clone();
         this_shape.extend_from_slice(&new_val.shape[1..]);
         new_val.shape = this_shape;

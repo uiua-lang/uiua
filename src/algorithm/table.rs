@@ -10,7 +10,7 @@ use crate::{
     value::Value,
 };
 
-use super::{loops::flip, multi_output, reduce::reduce_impl, validate_size};
+use super::{ValueAcc, loops::flip, reduce::reduce_impl, validate_size, value_accs};
 
 pub fn table(ops: Ops, env: &mut Uiua) -> UiuaResult {
     let [f] = get_ops(ops, env)?;
@@ -102,27 +102,25 @@ fn generic_table(f: SigNode, xs: Value, ys: Value, env: &mut Uiua) -> UiuaResult
             validate_size::<f64>([sig.outputs(), xs.row_count(), ys.row_count()], env)?;
             let new_shape = Shape::from([xs.row_count(), ys.row_count()]);
             let outputs = sig.outputs();
-            let mut items =
-                multi_output(outputs, Vec::with_capacity(xs.row_count() * ys.row_count()));
+            let mut items = value_accs(outputs, xs.row_count() * ys.row_count());
             let y_rows = ys.into_rows().collect::<Vec<_>>();
             env.without_fill(|env| -> UiuaResult {
                 for x_row in xs.into_rows() {
                     for y_row in y_rows.iter().cloned() {
                         env.push(y_row);
                         env.push(x_row.clone());
-                        env.exec(f.clone())?;
+                        env.exec(&f)?;
                         for i in 0..outputs {
-                            items[i].push(env.pop("tabled function result")?);
+                            let mut item = env.pop("tabled function result")?;
+                            item.meta.take_map_keys();
+                            items[i].push(item, env)?;
                         }
                     }
                 }
                 Ok(())
             })?;
-            for mut items in items.into_iter().rev() {
-                for item in &mut items {
-                    item.meta.take_map_keys();
-                }
-                let mut tabled = env.rows_to_value(items)?;
+            for items in items.into_iter().rev() {
+                let mut tabled = items.finish();
                 let mut new_shape = new_shape.clone();
                 if y_scalar {
                     new_shape.remove(1);
@@ -160,11 +158,9 @@ fn generic_table(f: SigNode, xs: Value, ys: Value, env: &mut Uiua) -> UiuaResult
             }
             let outputs = sig.outputs();
             let other_rows_product = others.iter().map(|a| a.row_count()).product::<usize>();
-            let mut items = multi_output(
+            let mut items = value_accs(
                 outputs,
-                Vec::with_capacity(
-                    xs.row_count() * ys.row_count() * zs.row_count() * other_rows_product,
-                ),
+                xs.row_count() * ys.row_count() * zs.row_count() * other_rows_product,
             );
             env.without_fill(|env| -> UiuaResult {
                 for x_row in xs.into_rows() {
@@ -179,9 +175,9 @@ fn generic_table(f: SigNode, xs: Value, ys: Value, env: &mut Uiua) -> UiuaResult
                                 env.push(z_row.clone());
                                 env.push(y_row.clone());
                                 env.push(x_row.clone());
-                                env.exec(f.clone())?;
+                                env.exec(&f)?;
                                 for i in 0..outputs {
-                                    items[i].push(env.pop("crossed function result")?);
+                                    items[i].push(env.pop("crossed function result")?, env)?;
                                 }
                             }
                         }
@@ -190,7 +186,7 @@ fn generic_table(f: SigNode, xs: Value, ys: Value, env: &mut Uiua) -> UiuaResult
                 Ok(())
             })?;
             for items in items.into_iter().rev() {
-                let mut tabled = env.rows_to_value(items)?;
+                let mut tabled = items.finish();
                 let mut new_shape = new_shape.clone();
                 new_shape.extend_from_slice(&tabled.shape[1..]);
                 tabled.shape = new_shape;
@@ -813,25 +809,25 @@ fn generic_reduce_table(
     let mut acc = xs
         .next()
         .ok_or_else(|| env.error("Cannot reduce empty array"))?;
-    let mut g_rows = Vec::new();
+    let mut g_rows = ValueAcc::with_capacity(ys.row_count());
     for y in ys.rows() {
         env.push(y);
         env.push(acc.clone());
-        env.exec(g.clone())?;
-        g_rows.push(env.pop("reduced function result")?);
+        env.exec(&g)?;
+        g_rows.push(env.pop("reduced function result")?, env)?;
     }
-    acc = env.rows_to_value(g_rows)?;
+    acc = g_rows.finish();
     for x in xs {
-        g_rows = Vec::new();
+        g_rows = ValueAcc::with_capacity(ys.row_count());
         for y in ys.rows() {
             env.push(y);
             env.push(x.clone());
-            env.exec(g.clone())?;
-            g_rows.push(env.pop("reduced function result")?);
+            env.exec(&g)?;
+            g_rows.push(env.pop("reduced function result")?, env)?;
         }
-        env.push(env.rows_to_value(g_rows)?);
+        env.push(g_rows.finish());
         env.push(acc);
-        env.exec(f.clone())?;
+        env.exec(&f)?;
         acc = env.pop("reduced function result")?;
     }
     env.push(acc);

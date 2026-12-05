@@ -74,6 +74,10 @@ impl ValueAcc {
 }
 
 type MultiOutput<T> = SmallVec<[T; 1]>;
+pub(crate) fn value_accs(n: usize, capacity: usize) -> MultiOutput<ValueAcc> {
+    (0..n).map(|_| ValueAcc::with_capacity(capacity)).collect()
+}
+
 pub(crate) fn multi_output<T: Clone + Default>(n: usize, val: T) -> MultiOutput<T> {
     let mut vec = SmallVec::with_capacity(n);
     if n == 0 {
@@ -442,7 +446,7 @@ pub fn switch(
             .collect();
 
         // Switch with each selector element
-        let mut outputs = multi_output(sig.outputs(), Vec::new());
+        let mut outputs = value_accs(sig.outputs(), row_count);
         let mut rows_to_sel: Vec<Box<dyn Iterator<Item = Value>>> = Vec::with_capacity(sig.args());
         for _ in 0..row_count {
             let selector = match &mut rows[0] {
@@ -498,7 +502,7 @@ pub fn switch(
                     let br = &branches[sel_elem];
                     if matches!(br.node, Node::Prim(Primitive::Identity, _)) {
                         let rows = rows_to_sel.iter_mut().map(|row| row.next().unwrap());
-                        outputs[0].push(rows.last().unwrap());
+                        outputs[0].push(rows.last().unwrap(), env)?;
                     } else {
                         let arg_count = args[sel_elem];
                         for (i, row) in rows_to_sel.iter_mut().rev().enumerate().rev() {
@@ -510,7 +514,7 @@ pub fn switch(
                         }
                         env.exec(br.clone())?;
                         for i in 0..sig.outputs() {
-                            outputs[i].push(env.pop("switch output")?);
+                            outputs[i].push(env.pop("switch output")?, env)?;
                         }
                     }
                 }
@@ -522,7 +526,7 @@ pub fn switch(
         }
         for output in outputs.into_iter().rev() {
             let mut new_shape = new_shape.clone();
-            let mut new_value = env.rows_to_value(output)?;
+            let mut new_value = output.finish();
             if all_scalar {
                 new_value.undo_fix();
             } else if is_empty {

@@ -5,7 +5,10 @@ use uiua_parser::SubSide;
 
 use crate::{
     Array, ArrayValue, Node, Ops, Primitive, SigNode, Uiua, UiuaResult, Value,
-    algorithm::multi_output, empty_types::push_empty_rows_value, get_ops, grid_fmt::GridFmt,
+    algorithm::{ValueAcc, value_accs},
+    empty_types::push_empty_rows_value,
+    get_ops,
+    grid_fmt::GridFmt,
     val_as_arr,
 };
 
@@ -51,7 +54,7 @@ fn tuple1(f: SigNode, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
         env.push(xs);
         return env.exec(f);
     }
-    let mut results = multi_output(outputs, Vec::new());
+    let mut results = value_accs(outputs, 0);
     let mut per_meta = xs.meta.take_per_meta();
     // Empty array case
     if xs.row_count() == 0 {
@@ -70,7 +73,7 @@ fn tuple1(f: SigNode, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                     env.push(xs.slice_rows(0, n));
                     env.exec(f.clone())?;
                     for i in 0..outputs {
-                        results[i].push(env.pop("tuples's function result")?);
+                        results[i].push(env.pop("tuples's function result")?, env)?;
                     }
                 }
             }
@@ -79,7 +82,7 @@ fn tuple1(f: SigNode, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                     env.push(xs.slice_rows(n, r));
                     env.exec(f.clone())?;
                     for i in 0..outputs {
-                        results[i].push(env.pop("tuples's function result")?);
+                        results[i].push(env.pop("tuples's function result")?, env)?;
                     }
                 }
             }
@@ -102,7 +105,7 @@ fn tuple1(f: SigNode, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                 env.push(xs.first_dim_zero());
                 env.exec(f.clone())?;
                 for i in 0..outputs {
-                    results[i].push(env.pop("tuples's function result")?);
+                    results[i].push(env.pop("tuples's function result")?, env)?;
                 }
                 // Main loop
                 for mut i in counts {
@@ -117,7 +120,7 @@ fn tuple1(f: SigNode, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                     env.push(Value::from_row_values_infallible(take(&mut rows)));
                     env.exec(f.clone())?;
                     for i in 0..outputs {
-                        results[i].push(env.pop("tuples's function result")?);
+                        results[i].push(env.pop("tuples's function result")?, env)?;
                     }
                 }
             }
@@ -125,7 +128,7 @@ fn tuple1(f: SigNode, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
         Ok(())
     })?;
     for results in results.into_iter().rev() {
-        let mut val = env.rows_to_value(results)?;
+        let mut val = results.finish();
         if xs.row_count() == 0 {
             val.pop_row();
         }
@@ -244,16 +247,16 @@ fn tuple2(f: SigNode, env: &mut Uiua) -> UiuaResult {
             if is_scalar {
                 xs = table.data.into_iter().fold(0, usize::saturating_add).into();
             } else {
-                let mut rows = Vec::new();
+                let mut rows = ValueAcc::with_capacity(0);
                 for (i, counts) in table.row_slices().enumerate() {
                     for (j, &count) in counts.iter().enumerate() {
                         for _ in 0..count {
-                            rows.push(xs.row(i));
-                            rows.push(xs.row(j));
+                            rows.push(xs.row(i), env)?;
+                            rows.push(xs.row(j), env)?;
                         }
                     }
                 }
-                xs = env.rows_to_value(rows)?;
+                xs = rows.finish();
                 xs.shape[0] /= 2;
                 xs.shape.insert(1, 2);
                 xs.validate();

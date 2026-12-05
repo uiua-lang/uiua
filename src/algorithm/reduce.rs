@@ -12,7 +12,7 @@ use crate::{
     cowslice::cowslice,
 };
 
-use super::{FixedRowsData, fixed_rows};
+use super::{FixedRowsData, ValueAcc, fixed_rows, value_accs};
 
 pub fn reduce(ops: Ops, depth: usize, env: &mut Uiua) -> UiuaResult {
     crate::profile_function!();
@@ -749,13 +749,13 @@ fn generic_reduce_inner(
                 for row in rows {
                     env.push(process(row));
                     env.push(acc);
-                    env.exec(f.clone())?;
+                    env.exec(&f)?;
                     acc = env.pop("reduced function result")?;
                 }
                 Ok(acc)
             })
         } else {
-            let mut new_rows = Vec::with_capacity(xs.row_count());
+            let mut new_rows = ValueAcc::with_capacity(xs.row_count());
 
             // Handle empty arrays
             if xs.row_count() == 0
@@ -771,11 +771,11 @@ fn generic_reduce_inner(
                 for row in xs.into_rows() {
                     env.push(row);
                     let val = generic_reduce_inner(f.clone(), depth - 1, process, env)?;
-                    new_rows.push(val);
+                    new_rows.push(val, env)?;
                 }
                 Ok(())
             })?;
-            env.rows_to_value(new_rows)
+            Ok(new_rows.finish())
         }
     } else if depth == 0 {
         let mut rows = xs.into_rows();
@@ -793,13 +793,13 @@ fn generic_reduce_inner(
                     env.push(val.clone());
                 }
                 env.push(acc);
-                env.exec(f.clone())?;
+                env.exec(&f)?;
                 acc = env.pop("reduced function result")?;
             }
             Ok(acc)
         })
     } else {
-        let mut new_values = Vec::with_capacity(xs.row_count());
+        let mut new_values = ValueAcc::with_capacity(xs.row_count());
         let mut args = repeated;
         args.push(xs);
         let FixedRowsData {
@@ -819,11 +819,11 @@ fn generic_reduce_inner(
                     }
                 }
                 let val = generic_reduce_inner(f.clone(), depth - 1, process, env)?;
-                new_values.push(val);
+                new_values.push(val, env)?;
             }
             Ok(())
         })?;
-        let mut rowsed = env.rows_to_value(new_values)?;
+        let mut rowsed = new_values.finish();
         if all_scalar {
             rowsed.undo_fix();
         } else if is_empty {
@@ -1029,25 +1029,25 @@ fn generic_scan(f: SigNode, xs: Value, env: &mut Uiua) -> UiuaResult {
             }
             let row_count = xs.row_count();
             let mut rows = xs.into_rows();
-            let mut scanned = Vec::with_capacity(row_count);
+            let mut scanned = ValueAcc::with_capacity(row_count);
             let mut acc = if let Some(fill) = env.value_fill() {
                 fill.value.clone()
             } else {
                 let first = rows.next().unwrap();
-                scanned.push(first.clone());
+                scanned.push(first.clone(), env)?;
                 first
             };
             env.without_fill(|env| -> UiuaResult {
                 for row in rows.by_ref() {
                     env.push(row);
                     env.push(acc.clone());
-                    env.exec(f.clone())?;
+                    env.exec(&f)?;
                     acc = env.pop("scanned function result")?;
-                    scanned.push(acc.clone());
+                    scanned.push(acc.clone(), env)?;
                 }
                 Ok(())
             })?;
-            let val = env.rows_to_value(scanned)?;
+            let val = scanned.finish();
             env.push(val);
             Ok(())
         }
@@ -1065,13 +1065,13 @@ fn generic_scan(f: SigNode, xs: Value, env: &mut Uiua) -> UiuaResult {
                 env.push(val);
                 return Ok(());
             }
-            let mut scanned = Vec::with_capacity(xs.row_count());
+            let mut scanned = ValueAcc::with_capacity(xs.row_count());
             let mut rows = xs.into_rows();
             let mut acc = if let Some(fill) = env.value_fill() {
                 fill.value.clone()
             } else {
                 let first = rows.next().unwrap();
-                scanned.push(first.clone());
+                scanned.push(first.clone(), env)?;
                 first
             };
             env.without_fill(|env| -> UiuaResult {
@@ -1081,13 +1081,13 @@ fn generic_scan(f: SigNode, xs: Value, env: &mut Uiua) -> UiuaResult {
                         env.push(val.clone());
                     }
                     env.push(acc);
-                    env.exec(f.clone())?;
+                    env.exec(&f)?;
                     acc = env.pop("reduced function result")?;
-                    scanned.push(acc.clone());
+                    scanned.push(acc.clone(), env)?;
                 }
                 Ok(())
             })?;
-            let val = env.rows_to_value(scanned)?;
+            let val = scanned.finish();
             env.push(val);
             Ok(())
         }
@@ -1143,21 +1143,21 @@ pub fn unscan(ops: Ops, env: &mut Uiua) -> UiuaResult {
         val => xs = val,
     }
 
-    let mut unscanned = Vec::with_capacity(xs.row_count());
+    let mut unscanned = ValueAcc::with_capacity(xs.row_count());
     let mut rows = xs.into_rows();
     let mut curr = rows.next().unwrap();
-    unscanned.push(curr.clone());
+    unscanned.push(curr.clone(), env)?;
     env.without_fill(|env| -> UiuaResult {
         for row in rows {
             env.push(row.clone());
             env.push(curr);
-            env.exec(f.clone())?;
-            unscanned.push(env.pop("unscanned function result")?);
+            env.exec(&f)?;
+            unscanned.push(env.pop("unscanned function result")?, env)?;
             curr = row;
         }
         Ok(())
     })?;
-    env.push(env.rows_to_value(unscanned)?);
+    env.push(unscanned.finish());
     Ok(())
 }
 
@@ -1274,7 +1274,7 @@ pub fn fold(ops: Ops, env: &mut Uiua) -> UiuaResult {
         acc_count,
         row_count,
     } = prepare_fold(f.sig, env)?;
-    let mut excess_rows = vec![Vec::new(); excess_count];
+    let mut excess_rows = value_accs(excess_count, 0);
     for _ in 0..row_count {
         for array in arrays.iter_mut().rev() {
             env.push(match array {
@@ -1282,13 +1282,13 @@ pub fn fold(ops: Ops, env: &mut Uiua) -> UiuaResult {
                 Err(arr) => arr.clone(),
             });
         }
-        env.exec(f.clone())?;
+        env.exec(&f)?;
         if excess_count > 0 {
-            for (i, row) in env
+            let removed: super::MultiOutput<Value> = env
                 .remove_n(excess_count, acc_count + excess_count)?
-                .enumerate()
-            {
-                excess_rows[i].push(row);
+                .collect();
+            for (i, row) in removed.into_iter().enumerate() {
+                excess_rows[i].push(row, env)?;
             }
         }
     }
@@ -1298,7 +1298,7 @@ pub fn fold(ops: Ops, env: &mut Uiua) -> UiuaResult {
     }
     // Collect excess values
     for rows in excess_rows.into_iter().rev() {
-        let new_val = env.rows_to_value(rows)?;
+        let new_val = rows.finish();
         env.push(new_val);
     }
     Ok(())
@@ -1325,7 +1325,7 @@ pub fn fold_while(ops: Ops, env: &mut Uiua) -> UiuaResult {
         row_count,
     } = prepare_fold(comp_sig, env)?;
     let iterated_count = comp_sig.args() - acc_count;
-    let mut excess_rows = vec![Vec::new(); excess_count];
+    let mut excess_rows = value_accs(excess_count, 0);
     let mut copies = Vec::with_capacity(copy_count);
     let mut g_args = Vec::with_capacity(g.sig.args());
     // dbg!(
@@ -1359,7 +1359,7 @@ pub fn fold_while(ops: Ops, env: &mut Uiua) -> UiuaResult {
             env.push(arg);
         }
         // println!("stack before condition: {:?}", env.stack());
-        env.exec(g.clone())?;
+        env.exec(&g)?;
         condition = env
             .pop("condition")?
             .as_bool(env, "Condition must be a boolean")?;
@@ -1378,14 +1378,14 @@ pub fn fold_while(ops: Ops, env: &mut Uiua) -> UiuaResult {
             env.push(arr);
         }
         // println!("stack before body: {:?}", env.stack());
-        env.exec(f.clone())?;
+        env.exec(&f)?;
         // println!("stack after body: {:?}", env.stack());
         if excess_count > 0 {
-            for (i, row) in env
+            let removed: super::MultiOutput<Value> = env
                 .remove_n(excess_count, acc_count + excess_count)?
-                .enumerate()
-            {
-                excess_rows[i].push(row);
+                .collect();
+            for (i, row) in removed.into_iter().enumerate() {
+                excess_rows[i].push(row, env)?;
             }
         }
     }
@@ -1400,7 +1400,7 @@ pub fn fold_while(ops: Ops, env: &mut Uiua) -> UiuaResult {
     }
     // Collect excess values
     for rows in excess_rows.into_iter().rev() {
-        let new_val = env.rows_to_value(rows)?;
+        let new_val = rows.finish();
         env.push(new_val);
     }
     // println!("stack: {:?}", env.stack());

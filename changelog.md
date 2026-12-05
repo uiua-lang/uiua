@@ -36,15 +36,14 @@ This version is not yet released. If you are reading this on the website, then t
   - These options have also been added to `uiua init`
 - The pretty printer now shows simple box lists using `{}`s and spaces instead of box drawing characters.
   - This make reading simple box arrays much easier
-- Add aliases
-  - `sum`
-  - `prod`
-  - `csc`
-  - `sec`
-  - `cot`
-  - `avg`
+- Add aliases `sum`, `prod`, `csc`, `sec`, `cot`, and `avg`
 - Lots of optimizations
   - `≡◇⧻`
+  - [`rows ≡`](https://uiua.org/docs/rows) fast paths for `°¤`, `°□`, `⍏`, `⍖`, `≍`, and missing monadic pervasive functions
+  - [`rows ≡`](https://uiua.org/docs/rows) fast paths work with differently-nested sections
+  - All looping modifiers are ~1.1-1.4x faster and use much less memory
+  - [`memberof ∊`](https://uiua.org/docs/memberof) and [`indexin ⋉`](https://uiua.org/docs/indexin) are faster and take less memory
+  - Slightly reduce interpreter overhead
 - Lots of bug fixes
 ### Website
 - Run interpreter in a web worker so it doesn't block the page.

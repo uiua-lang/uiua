@@ -413,16 +413,20 @@ pub fn switch(
         {
             *new_shape.row_count_mut() = sh.row_count();
         }
-        if args.iter().any(|v| v.row_count() == 0)
-            && push_empty_rows_value(
-                &branches[0],
-                &args[1..],
+        if args.iter().any(|v| v.row_count() == 0) {
+            // Discard unused arguments
+            let branch = &branches[0];
+            let arg_count = branch.sig.args() + sig.outputs().saturating_sub(branch.sig.outputs());
+            let arg_start = 1 + sig.args().saturating_sub(arg_count);
+            if push_empty_rows_value(
+                branch,
+                &args[arg_start..],
                 false,
                 &mut Default::default(),
                 env,
-            )
-        {
-            return Ok(());
+            ) {
+                return Ok(());
+            }
         }
         let arg_shapes: Vec<Shape> = args[1..].iter().map(|v| v.shape.clone()).collect();
         let FixedRowsData {

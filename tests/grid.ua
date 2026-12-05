@@ -270,6 +270,28 @@ $      │∙13│   │
 $                   ┘
 ⍤Snapshot ⍜⧋⊡₁⍚$b ⍜⊡₂⍚$a ≡₀□ °△ 4_4
 
+# High-rank text array
+$ ╭─
+$ ╷ "abcdef" "efghij" "ijklmn" "mnopqr"  "wxyzab" "abcdef" "efghij" "ijklmn"
+$ ╷ "ghijkl" "klmnop" "opqrst" "stuvwx"  "cdefgh" "ghijkl" "klmnop" "opqrst"
+$ ╷ "mnopqr" "qrstuv" "uvwxyz" "yzabcd"  "ijklmn" "mnopqr" "qrstuv" "uvwxyz"
+$ ╷ "stuvwx" "wxyzab" "abcdef" "efghij"  "opqrst" "stuvwx" "wxyzab" "abcdef"
+$   "yzabcd" "cdefgh" "ghijkl" "klmnop"  "uvwxyz" "yzabcd" "cdefgh" "ghijkl"
+$  
+$   "qrstuv" "uvwxyz" "yzabcd" "cdefgh"  "mnopqr" "qrstuv" "uvwxyz" "yzabcd"
+$   "wxyzab" "abcdef" "efghij" "ijklmn"  "stuvwx" "wxyzab" "abcdef" "efghij"
+$   "cdefgh" "ghijkl" "klmnop" "opqrst"  "yzabcd" "cdefgh" "ghijkl" "klmnop"
+$   "ijklmn" "mnopqr" "qrstuv" "uvwxyz"  "efghij" "ijklmn" "mnopqr" "qrstuv"
+$   "opqrst" "stuvwx" "wxyzab" "abcdef"  "klmnop" "opqrst" "stuvwx" "wxyzab"
+$  
+$   "ghijkl" "klmnop" "opqrst" "stuvwx"  "cdefgh" "ghijkl" "klmnop" "opqrst"
+$   "mnopqr" "qrstuv" "uvwxyz" "yzabcd"  "ijklmn" "mnopqr" "qrstuv" "uvwxyz"
+$   "stuvwx" "wxyzab" "abcdef" "efghij"  "opqrst" "stuvwx" "wxyzab" "abcdef"
+$   "yzabcd" "cdefgh" "ghijkl" "klmnop"  "uvwxyz" "yzabcd" "cdefgh" "ghijkl"
+$   "efghij" "ijklmn" "mnopqr" "qrstuv"  "abcdef" "efghij" "ijklmn" "mnopqr"
+$                                                                            ╯
+⍤Snapshot ↯⇡₂6 +@a ⇡26
+
 # Multivectors
 
 $ e₂ + 2e₃ + 3e₄ + 4e₅ + 5e₆ + 6e₇ + 7e₈
@@ -294,12 +316,12 @@ $                                                              ╯
 ⍤Snapshot 𝕍°△3_3_3
 
 $ ╭─
-$ ╷ e₂           2e₁ + 3e₂      8e₁ + 9e₂    10e₁ + 11e₂      32e₁ + 33e₂  34e₁ + 35e₂    40e₁ + 41e₂  42e₁ + 43e₂
-$ ╷ 4e₁ + 5e₂    6e₁ + 7e₂      12e₁ + 13e₂  14e₁ + 15e₂      36e₁ + 37e₂  38e₁ + 39e₂    44e₁ + 45e₂  46e₁ + 47e₂
+$ ╷ e₂           2e₁ + 3e₂     8e₁ + 9e₂    10e₁ + 11e₂    32e₁ + 33e₂  34e₁ + 35e₂   40e₁ + 41e₂  42e₁ + 43e₂
+$ ╷ 4e₁ + 5e₂    6e₁ + 7e₂     12e₁ + 13e₂  14e₁ + 15e₂    36e₁ + 37e₂  38e₁ + 39e₂   44e₁ + 45e₂  46e₁ + 47e₂
 $ ╷
-$ ╷ 16e₁ + 17e₂  18e₁ + 19e₂    24e₁ + 25e₂  26e₁ + 27e₂      48e₁ + 49e₂  50e₁ + 51e₂    56e₁ + 57e₂  58e₁ + 59e₂
-$   20e₁ + 21e₂  22e₁ + 23e₂    28e₁ + 29e₂  30e₁ + 31e₂      52e₁ + 53e₂  54e₁ + 55e₂    60e₁ + 61e₂  62e₁ + 63e₂
-$                                                                                                                  ╯
+$ ╷ 16e₁ + 17e₂  18e₁ + 19e₂   24e₁ + 25e₂  26e₁ + 27e₂    48e₁ + 49e₂  50e₁ + 51e₂   56e₁ + 57e₂  58e₁ + 59e₂
+$   20e₁ + 21e₂  22e₁ + 23e₂   28e₁ + 29e₂  30e₁ + 31e₂    52e₁ + 53e₂  54e₁ + 55e₂   60e₁ + 61e₂  62e₁ + 63e₂
+$                                                                                                              ╯
 # Experimental!
 ⍤Snapshot 𝕍°△ ↯6 2
 
@@ -329,15 +351,18 @@ $                    ╯
 ⍤Snapshot ¤+@b⁅∿⇡1e4
 
 $ ╭─
-$   100×140 𝕌
-$   letters
-$   digits
-$   punct
-$   whitespace
-$   control
-$   other
-$              ╯
+$      100×140 𝕌
+$   6100 lowercase
+$   1200 uppercase
+$    800 digits
+$   1300 punctuation
+$   3300 whitespace
+$   1300 other
+$                    ╯
 ⍤Snapshot ˙⊟₁₀₀ &fras "example.ua"
+
+$ [7700 @: 6500 lower, 1200 upper]
+⍤Snapshot ˙⊂₁₀₀ /◇⊂ Zodiac
 
 $ ╭─
 $   2×2×2×2×2×2×2×2×2×2 ℕ
@@ -350,6 +375,14 @@ $   2×2×2×2×1×1×1×1×1×1×1×1×1×1×1×1×1×1×1×1× … ×1×1×1×
 $                                       0-255 μ127.5
 $                                                                                         ╯
 ⍤Snapshot °△ ⍜↙₋₄×₂ ⍜↙₄×₂ ↯60 1
+
+# Summary wildcard resilience
+
+⍤Snapshot ⊂ W ⇡ 9000 $ [9001 ℝ: 0-8999 μ4499.5 (1 nan)]
+⍤Snapshot ⊂W_W ⇡9000 $ [9002 ℝ: 0-8999 μ4499.5 (2 nans)]
+⍤Snapshot ⊂↯5W⁅∿⇡5e3 $ [5005 ℝ: ◴ W ¯1 0 1 ⧆ 5 1662 1676 1662]
+
+⍤Snapshot ♭ ⊂@\W ↯900 "coffee" $ [5406 𝕌: ◴ @\W @c @e @f @o ⧆ 6 900 1800 1800 900]
 
 Roundtrip!     ← ⍤⟜≍⊃(|0 pretty^0||0 ¤(repr°□₁)^!^0)
 RoundtripRepr! ← ⍤⟜≍⊃(|0 repr^0||0 (repr°□₁)^!^0)

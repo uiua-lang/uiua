@@ -1,5 +1,5 @@
 use super::{ElemAlign, Grid, GridFmt, Metagrid};
-use crate::{ArrayCmp, Primitive, Shape};
+use crate::{ArrayValue, Complex, Primitive, Shape};
 use smallvec::SmallVec;
 use std::num::NonZero;
 
@@ -20,7 +20,7 @@ pub enum Summary {
         mean: String,
         nan_count: NonZero<usize>,
     },
-    Text(Vec<&'static str>),
+    Text(Vec<(usize, &'static str, &'static str)>),
     #[cfg(feature = "ga")]
     Multivectors {
         dims: Vec<u8>,
@@ -51,22 +51,29 @@ impl Summary {
         }
     }
 
-    pub fn multiset<T: ArrayCmp + GridFmt + Clone>(elems: &[T]) -> Option<Self> {
+    pub fn multiset<T: ArrayValue>(elems: &[T]) -> Option<Self> {
         if elems.is_empty() {
             return None;
         }
+
+        // Special comparison that doesn't treat wildcards as wildcards.
+        // Without this, any wildcard will result in a Summary::All(W).
+        fn eq<T: ArrayValue>(a: &T, b: &T) -> bool {
+            a.has_wildcard() == b.has_wildcard() && T::array_eq(a, b)
+        }
+
+        // can be replaced with T::SUMMARY_MULTISET_MAX_DISTINCT on nightly compiler
+        // but this is just a lower bound so it's ok
+        const N: usize = 5;
 
         // Typically, one would use a BTreeMap here.
         // However, this function bails at a size limit that is expected to be very small.
         // So small, in fact, that a BTreeMap would only have one node anyway. (B = 6 -> node capacity = 11)
         // In addition, the usage of non-Ord keys (f64, Complex) would require a newtype.
         // This is plenty doable, but gets more annoying in a generic context.
-        let mut pairs = SmallVec::<[(T, usize);
-            5 // can be replaced with T::SUMMARY_MULTISET_MAX_DISTINCT on nightly compiler
-              // but this is just a lower bound so it's ok
-        ]>::new();
+        let mut pairs = SmallVec::<[(T, usize); N]>::new();
         for elem in elems.iter().cloned() {
-            match pairs.iter().position(|p| T::array_eq(&p.0, &elem)) {
+            match pairs.iter().position(|p| eq(&p.0, &elem)) {
                 Some(i) => pairs[i].1 += 1,
                 None if pairs.len() >= T::SUMMARY_MULTISET_MAX_DISTINCT => return None,
                 None => pairs.push((elem, 1)),
@@ -187,16 +194,15 @@ impl Summary {
             }
             Self::Text(parts) => {
                 if multiline {
-                    let mut grid = Grid::from_utf8_rows(parts);
-                    grid.align_left(grid.len_1());
-                    grid
-                } else {
-                    let s = match parts[..] {
-                        [] => String::new(),
-                        [part] => part.to_owned(),
-                        [a, b] => format!("{a} and {b}"),
-                        _ => parts.join(", "),
+                    let row = |(n, _, name): &(usize, &str, &str)| {
+                        [&n.to_string(), " ", name].map(Grid::from_utf8).to_vec()
                     };
+                    let mut metagrid = Grid(parts.iter().map(row).collect());
+                    metagrid.align_column(0, ElemAlign::Right);
+                    metagrid.align_column(2, ElemAlign::Left);
+                    metagrid.flatten()
+                } else {
+                    let s = join(", ", parts.iter().map(|(n, name, _)| format!("{n} {name}")));
                     Grid::from_utf8(&s)
                 }
             }
@@ -250,5 +256,263 @@ impl Summary {
                 grid
             }
         }
+    }
+}
+
+pub trait Summarize: Sized {
+    /// Summarize the elements of an array of this type
+    fn summarize(elems: &[Self]) -> Option<Summary>;
+}
+
+impl Summarize for u8 {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+        if let Some(s) = Summary::multiset(elems) {
+            return Some(s);
+        }
+        let mut min = u8::MAX;
+        let mut max = 0;
+        for &elem in elems {
+            min = min.min(elem);
+            max = max.max(elem);
+        }
+        assert_ne!(min, max, "Summary::multiset missed a sole unique value");
+        let sum: u64 = elems.iter().map(|&e| e as u64).sum();
+        let mean = (sum as f64) / (elems.len() as f64);
+        Some(Summary::range_mean((min, max), round_sig_dec(mean, 4)))
+    }
+}
+
+impl Summarize for f64 {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+        if let Some(s) = Summary::multiset(elems) {
+            return Some(s);
+        }
+
+        let summary = FloatSummary::of(elems.iter().copied());
+        let (min, max) = summary.range;
+        assert_ne!(min, max, "Summary::multiset missed a sole unique value");
+
+        Some(Summary::range_mean_with_nans(
+            (round_sig_dec(min, 4), round_sig_dec(max, 4)),
+            round_sig_dec(summary.mean, 4),
+            summary.nan_count,
+        ))
+    }
+}
+
+impl Summarize for Complex {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+        if let Some(s) = Summary::multiset(elems) {
+            return Some(s);
+        }
+
+        let re_summary = FloatSummary::of(elems.iter().map(|elem| elem.re));
+        let im_summary = FloatSummary::of(elems.iter().map(|elem| elem.im));
+        let (re_min, re_max) = re_summary.range;
+        let (im_min, im_max) = im_summary.range;
+        assert_ne!(
+            (re_min, im_min),
+            (re_max, im_max),
+            "Summary::multiset missed a sole unique value"
+        );
+
+        let c = |re, im| Complex::new(round_sig_dec(re, 3), round_sig_dec(im, 3));
+        Some(Summary::range_mean(
+            (c(re_min, im_min), c(re_max, im_max)),
+            c(re_summary.mean, re_summary.mean),
+        ))
+    }
+}
+
+#[cfg(feature = "ga")]
+impl Summarize for crate::Multivector {
+    fn summarize(mvs: &[Self]) -> Option<Summary> {
+        let mut dims = Vec::new();
+        let mut flavors = Vec::new();
+        let mut min_mag = 0f64;
+        let mut max_mag = 0f64;
+        let mut grades = Vec::new();
+        for mv in mvs {
+            dims.push(mv.dims().saturating_sub(mv.flavor.dim_adjustment()));
+            dims.sort();
+            dims.dedup();
+            flavors.push(mv.flavor);
+            flavors.sort();
+            flavors.dedup();
+            for (g, b) in mv.grades().enumerate() {
+                if b.iter().any(|&b| b != 0.0) {
+                    grades.push(g);
+                }
+            }
+            grades.sort();
+            grades.dedup();
+            let mag = mv.magnitude();
+            min_mag = min_mag.min(mag);
+            max_mag = max_mag.max(mag);
+        }
+        let range = (min_mag.grid_string(false), max_mag.grid_string(false));
+        Some(Summary::Multivectors {
+            dims,
+            grades,
+            flavors,
+            range,
+        })
+    }
+}
+
+impl Summarize for char {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+        if let Some(s) = Summary::multiset(elems) {
+            return Some(s);
+        }
+
+        macro_rules! count {
+            (|$c:ident| $(
+                $part:ident = $e:expr;
+            )*) => {$(
+                let $part = elems.iter().filter(|$c| $e).count();
+            )*};
+        }
+
+        count! {|c|
+            lowercase = c.is_lowercase();
+            uppercase = c.is_uppercase();
+            writing = c.is_alphabetic() && !(c.is_lowercase() || c.is_uppercase());
+
+            digit = c.is_ascii_digit();
+            numeric = c.is_numeric() && !c.is_ascii_digit() && !c.is_alphabetic();
+
+            punct = c.is_ascii_punctuation();
+            whitespace = c.is_whitespace();
+            control = c.is_control() && !c.is_whitespace();
+            other = !(
+                c.is_lowercase()
+                || c.is_uppercase()
+                || c.is_alphabetic()
+                || c.is_numeric()
+                || c.is_ascii_punctuation()
+                || c.is_whitespace()
+                || c.is_control()
+            );
+        }
+
+        let all_counts = [
+            lowercase, uppercase, writing, digit, numeric, punct, whitespace, control, other,
+        ];
+        assert_eq!(all_counts.into_iter().sum::<usize>(), elems.len());
+
+        let parts = [
+            (lowercase, "lower", "lowercase"),
+            (uppercase, "upper", "uppercase"),
+            (writing, "writing", "writing"),
+            (numeric, "nums", "numbers"),
+            (digit, "digits", "digits"),
+            (punct, "punct", "punctuation"),
+            (whitespace, "space", "whitespace"),
+            (control, "ctrl", "control"),
+            (other, "other", "other"),
+        ];
+        Some(Summary::Text(
+            parts.into_iter().filter(|&(n, _, _)| n > 0).collect(),
+        ))
+    }
+}
+
+impl Summarize for crate::Boxed {
+    fn summarize(elems: &[Self]) -> Option<Summary> {
+        if elems.is_empty() {
+            return None;
+        }
+
+        let shapes = || elems.iter().map(|e| &e.0.shape);
+
+        let min_rank = shapes().map(|s| s.rank()).min()?;
+        let max_rank = shapes().map(|s| s.rank()).max()?;
+        // if element count is equal, break ties with rank
+        // if rank is also equal, break ties lexicographically
+        let min_shape = shapes().min_by_key(|s| (s.elements(), s.rank(), *s))?;
+        let max_shape = shapes().max_by_key(|s| (s.elements(), s.rank(), *s))?;
+
+        Some(Summary::Boxes {
+            ranks: (min_rank, max_rank),
+            shapes: (min_shape.clone(), max_shape.clone()),
+        })
+    }
+}
+
+/// Round to a number of significant decimal places
+fn round_sig_dec(f: f64, n: i32) -> f64 {
+    use std::f64::consts::{PI, TAU};
+    if f.fract() == 0.0 || f.is_infinite() || [PI / 2.0, PI, TAU].contains(&f) {
+        return f;
+    }
+    let mul = 10f64.powf(n as f64 - f.fract().abs().log10().ceil());
+    (f * mul).round() / mul
+}
+
+struct FloatSummary {
+    range: (f64, f64),
+    mean: f64,
+    nan_count: usize,
+}
+
+impl FloatSummary {
+    fn of(elems: impl Iterator<Item = f64>) -> Self {
+        let mut min = f64::INFINITY;
+        let mut max = f64::NEG_INFINITY;
+        let mut nan_count = 0;
+        let mut mean = 0.0;
+        let mut i = 0;
+        let mut inf_balance = 0i64;
+        for elem in elems {
+            if elem.is_nan() {
+                nan_count += 1;
+                continue;
+            }
+            min = min.min(elem);
+            max = max.max(elem);
+            if elem.is_finite() {
+                i += 1;
+                mean += (elem - mean) / i as f64;
+            } else {
+                inf_balance += elem.signum() as i64;
+            }
+        }
+        if inf_balance != 0 {
+            mean = inf_balance.signum() as f64 * f64::INFINITY;
+        }
+        Self {
+            range: (min, max),
+            mean,
+            nan_count,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exclusive_text_categories() {
+        let unicode = Vec::from_iter(char::MIN..=char::MAX);
+        let summary = char::summarize(&unicode).unwrap();
+        let Summary::Text(pairs) = summary else {
+            panic!("Summarizing the entirety of Unicode produced {summary:?}")
+        };
+        let total_count = pairs.iter().map(|(n, ..)| n).sum::<usize>();
+        assert_eq!(total_count, unicode.len());
     }
 }

@@ -315,10 +315,8 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                 }
 
                 let mut metagrid = fmt_array(self, &layout_shape, params);
-                if !T::BOX_LINES || (rank == 1 && !params.multiline) {
-                    if !is_summary {
-                        add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
-                    }
+                if !is_summary && (!T::BOX_LINES || (rank == 1 && !params.multiline)) {
+                    add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
                 }
                 metagrid
             });
@@ -623,11 +621,11 @@ fn fmt_array<T: ArrayValue>(
         return Metagrid::from_scalar(data[0].fmt_grid(params));
     }
 
-    let cells = T::fmt_elems(data, &shape, params);
+    let cells = T::fmt_elems(data, shape, params);
     assert_eq!(cells.len(), layout_shape.iter().product::<usize>());
 
     let mut iter = cells.into_iter();
-    let metagrid = arrange_2d(&mut iter, &layout_shape);
+    let metagrid = arrange_2d(&mut iter, layout_shape);
     assert!(
         iter.next().is_none(),
         "arrange_2d did not consume entire iterator"

@@ -15,16 +15,16 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-bytemuck = {workspace = true, features = [
-  "must_cast",
-  "derive",
-  "extern_crate_alloc",
-]}
+bytemuck = { workspace = true, features = [
+    "must_cast",
+    "derive",
+    "extern_crate_alloc",
+] }
 colored.workspace = true
 dashmap.workspace = true
 ecow.workspace = true
 enum-iterator.workspace = true
-serde = {workspace = true, features = ["rc"]}
+serde = { workspace = true, features = ["rc"] }
 serde_tuple = "1.0.0"
 unicode-segmentation.workspace = true
 

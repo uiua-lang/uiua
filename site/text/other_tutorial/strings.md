@@ -162,7 +162,7 @@ By combining these with [`under`](), you can modify certain substrings.
 
 You can use [`fork`]() or [`bracket`]() to pre-format certain fragments of the string.
 
-While this example could be written shorter with other stack manipulation modifiers, using [`fork`]() in this way makes it easier to understand what is happening, as each `_` in the format string gets its own branch in the [`fork`]().
+While this example could be written shorter with other argument manipulation modifiers, using [`fork`]() in this way makes it easier to understand what is happening, as each `_` in the format string gets its own branch in the [`fork`]().
 
 ```uiua
 F ← $"_ is _ year_ old." ⊃(∘|⋅∘|▽⊙@s≠1⋅∘)

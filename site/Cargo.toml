@@ -15,11 +15,11 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
-comrak = {version = "0.52.0", default-features = false}
+comrak = { version = "0.52.0", default-features = false }
 console_error_panic_hook = "0.1.7"
 enum-iterator.workspace = true
 flate2.workspace = true
-getrandom = {version = "=0.4.1", features = ["wasm_js"]}
+getrandom = { version = "=0.4.1", features = ["wasm_js"] }
 include_dir = "0.7.4"
 js-sys.workspace = true
 leptos.workspace = true
@@ -28,11 +28,14 @@ leptos_router.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-uiua = {path = "..", default-features = false, features = ["batteries", "web"]}
-uiua-editor = {path = "../pad/editor"}
+uiua = { path = "..", default-features = false, features = [
+    "batteries",
+    "web",
+] }
+uiua-editor = { path = "../pad/editor" }
 urlencoding.workspace = true
 wasm-bindgen.workspace = true
-web-sys = {workspace = true, features = ["HtmlElement"]}
+web-sys = { workspace = true, features = ["HtmlElement"] }
 
 [features]
 audio = [] # Dummy for rust-analyzer

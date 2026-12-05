@@ -16,7 +16,7 @@ path = "parser"
 version = "0.20.0-dev.2"
 
 [workspace.lints.clippy]
-cargo = {level = "warn", priority = -1}
+cargo = { level = "warn", priority = -1 }
 dbg_macro = "warn"
 multiple_crate_versions = "allow"
 negative_feature_names = "allow"
@@ -27,28 +27,28 @@ print_stdout = "warn"
 base64 = "0.22.0"
 bytemuck = "1.25"
 colored = "2"
-dashmap = {version = "6", features = ["serde"]}
-ecow = {version = "0.2.3", features = ["serde"]}
+dashmap = { version = "6", features = ["serde"] }
+ecow = { version = "0.2.3", features = ["serde"] }
 enum-iterator = "2.3.0"
 flate2 = "1"
 hound = "3.5.1"
-image = {version = "0.25", default-features = false, features = [
-  "bmp",
-  "gif",
-  "ico",
-  "jpeg",
-  "png",
-  "qoi",
-  "webp",
-]}
+image = { version = "0.25", default-features = false, features = [
+    "bmp",
+    "gif",
+    "ico",
+    "jpeg",
+    "png",
+    "qoi",
+    "webp",
+] }
 js-sys = "0.3.69"
 leptos = "0.9.0-rc1"
 leptos_meta = "0.9.0-rc1"
 leptos_router = "0.9.0-rc1"
 rand = "0.10.4"
-serde = {version = "1", features = ["derive"]}
+serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.115"
-smallvec = {version = "1.9", features = ["serde", "union", "const_new"]}
+smallvec = { version = "1.9", features = ["serde", "union", "const_new"] }
 unicode-segmentation = "1.10"
 urlencoding = "2"
 vorbis_rs = "0.5.5"
@@ -57,29 +57,29 @@ wasm-bindgen = "=0.2.127"
 
 [workspace.dependencies.web-sys]
 features = [
-  "Clipboard",
-  "ClipboardEvent",
-  "CssStyleDeclaration",
-  "DataTransfer",
-  "DomRect",
-  "EventInit",
-  "File",
-  "FileList",
-  "FileReader",
-  "HtmlAudioElement",
-  "HtmlBrElement",
-  "Navigator",
-  "Node",
-  "Performance",
-  "Permissions",
-  "ResizeObserver",
-  "ResizeObserverEntry",
-  "ScrollBehavior",
-  "ScrollIntoViewOptions",
-  "ScrollLogicalPosition",
-  "Selection",
-  "Storage",
-  "StorageManager",
+    "Clipboard",
+    "ClipboardEvent",
+    "CssStyleDeclaration",
+    "DataTransfer",
+    "DomRect",
+    "EventInit",
+    "File",
+    "FileList",
+    "FileReader",
+    "HtmlAudioElement",
+    "HtmlBrElement",
+    "Navigator",
+    "Node",
+    "Performance",
+    "Permissions",
+    "ResizeObserver",
+    "ResizeObserverEntry",
+    "ScrollBehavior",
+    "ScrollIntoViewOptions",
+    "ScrollLogicalPosition",
+    "Selection",
+    "Storage",
+    "StorageManager",
 ]
 version = "0.3.70"
 
@@ -99,149 +99,150 @@ version.workspace = true
 [dependencies]
 
 # Core dependencies
-bitflags = {version = "2", features = ["serde"]}
-bytemuck = {workspace = true, features = [
-  "must_cast",
-  "derive",
-  "extern_crate_alloc",
-]}
+bitflags = { version = "2", features = ["serde"] }
+bytemuck = { workspace = true, features = [
+    "must_cast",
+    "derive",
+    "extern_crate_alloc",
+] }
 colored.workspace = true
 crossbeam-channel = "0.5.12"
 dashmap.workspace = true
 ecow.workspace = true
 enum-iterator.workspace = true
 highway = "1.3.0"
-indexmap = {version = "2", features = ["serde"]}
+indexmap = { version = "2", features = ["serde"] }
 num_cpus = "1.16.0"
-open = {version = "5", optional = true}
-palette = {version = "0.7.6", default-features = false, features = ["std"]}
+open = { version = "5", optional = true }
+palette = { version = "0.7.6", default-features = false, features = ["std"] }
 parking_lot = "0.12.1"
 pastey = "0.2.3"
 pathdiff = "0.2.1"
 portable-atomic = "1"
 rand.workspace = true
 rapidhash = "4"
-rawrrr = {version = "0.2.1", optional = true}
+rawrrr = { version = "0.2.1", optional = true }
 rayon = "1.9.0"
 regex = "1.10.3"
-rustls = {version = "0.23.35", optional = true, default-features = false, features = [
-  "std",
-  "tls12",
-  "ring",
-]}
-serde = {workspace = true, features = ["rc"]}
+rustls = { version = "0.23.35", optional = true, default-features = false, features = [
+    "std",
+    "tls12",
+    "ring",
+] }
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
-smallvec = {workspace = true, features = ["serde", "union", "const_new"]}
-terminal_size = {version = "0.4.2", optional = true}
+smallvec = { workspace = true, features = ["serde", "union", "const_new"] }
+terminal_size = { version = "0.4.2", optional = true }
 thread_local = "1"
 threadpool = "1.8.1"
-time = {version = "0.3.36", features = ["local-offset"]}
-trash = {version = "5.2.2", optional = true}
+time = { version = "0.3.36", features = ["local-offset"] }
+trash = { version = "5.2.2", optional = true }
 unicode-segmentation.workspace = true
-viuer = {version = "0.9", optional = true}
-webpki-roots = {version = "1.0.2", optional = true}
+viuer = { version = "0.9", optional = true }
+webpki-roots = { version = "1.0.2", optional = true }
 
 # Native audio dependencies
-hodaun = {version = "0.4.1", optional = true, features = ["output", "wav"]}
+hodaun = { version = "0.4.1", optional = true, features = ["output", "wav"] }
 
 # Binary dependencies
-clap = {version = "4", optional = true, features = ["derive"]}
-color-backtrace = {version = "0.6.1", optional = true}
-ctrlc = {version = "3.4.6", optional = true}
-icy_sixel = {version = "0.5.0", optional = true}
-notify = {version = "8", optional = true}
-rustyline = {version = "19.0.0", optional = true}
-terminal-light = {version = "1.4.0", optional = true}
-tokio = {version = "1", optional = true, features = ["io-std", "rt"]}
-tower-lsp = {version = "0.20.0", optional = true, features = ["proposed"]}
+clap = { version = "4", optional = true, features = ["derive"] }
+color-backtrace = { version = "0.6.1", optional = true }
+ctrlc = { version = "3.4.6", optional = true }
+icy_sixel = { version = "0.5.0", optional = true }
+notify = { version = "8", optional = true }
+rustyline = { version = "19.0.0", optional = true }
+terminal-light = { version = "1.4.0", optional = true }
+tokio = { version = "1", optional = true, features = ["io-std", "rt"] }
+tower-lsp = { version = "0.20.0", optional = true, features = ["proposed"] }
 
 # Profiling dependencies
-serde_yaml = {version = "0.9.33", optional = true}
+serde_yaml = { version = "0.9.33", optional = true }
 
 # Feature dependencies
-arboard = {version = ">=3.7", optional = true, features = ["wayland-data-control"]}
-calamine = {version = "0.36.0", optional = true}
-cosmic-text = {version = "0.15.0", optional = true}
-csv = {version = "1", optional = true}
-flate2 = {workspace = true, optional = true}
-gif = {version = "0.14.1", optional = true, default-features = false, features = ["std"]}
-hound = {workspace = true, optional = true}
-image = {workspace = true, optional = true}
-json5 = {version = "1.3.0", optional = true}
-libffi = {version = "4", optional = true}
-libloading = {version = "0.8.3", optional = true}
-nokhwa = {version = "0.10.9", optional = true, features = ["input-native"]}
-num-complex = {version = ">=0.4.1", optional = true, default-features = false, features = [
-  "bytemuck",
-]}
-png = {version = "0.18.0", optional = true}
-rustfft = {version = "6.2.0", optional = true}
-rustls-pki-types = {version = "1.15.0", optional = true}
-simple_excel_writer = {version = "0.2.0", optional = true}
-sys-locale = {version = "0.3.1", optional = true}
-vorbis_rs = {workspace = true, optional = true}
+arboard = { version = ">=3.7", optional = true, features = [
+    "wayland-data-control",
+] }
+calamine = { version = "0.36.0", optional = true }
+cosmic-text = { version = "0.15.0", optional = true }
+csv = { version = "1", optional = true }
+flate2 = { workspace = true, optional = true }
+gif = { version = "0.14.1", optional = true, default-features = false, features = [
+    "std",
+] }
+hound = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+json5 = { version = "1.3.0", optional = true }
+libffi = { version = "4", optional = true }
+libloading = { version = "0.8.3", optional = true }
+nokhwa = { version = "0.10.9", optional = true, features = ["input-native"] }
+num-complex = { version = ">=0.4.1", optional = true, default-features = false, features = [
+    "bytemuck",
+] }
+png = { version = "0.18.0", optional = true }
+rustfft = { version = "6.2.0", optional = true }
+rustls-pki-types = { version = "1.15.0", optional = true }
+simple_excel_writer = { version = "0.2.0", optional = true }
+sys-locale = { version = "0.3.1", optional = true }
+vorbis_rs = { workspace = true, optional = true }
 
 # Web-only dependencies
-js-sys = {workspace = true, optional = true}
-wasm-bindgen = {workspace = true, optional = true}
-web-sys = {version = "0.3.60", optional = true}
+js-sys = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+web-sys = { version = "0.3.60", optional = true }
 
 # Window dependencies
-eframe = {version = "0.34.0", optional = true, features = ["persistence"]}
-native-dialog = {version = "0.7.0", optional = true}
-rmp-serde = {version = "1.3.0", optional = true}
+eframe = { version = "0.34.0", optional = true, features = ["persistence"] }
+native-dialog = { version = "0.7.0", optional = true }
+rmp-serde = { version = "1.3.0", optional = true }
 
 [features]
 apng = ["dep:png", "image"]
 audio = ["hodaun", "audio_encode", "ogg"]
 audio_encode = ["hound"]
 batteries = [
-  "ga", # Comment in for dev
-  "gif",
-  "apng",
-  "image",
-  "audio_encode",
-  "csv",
-  "xlsx",
-  "json5",
-  "fft",
-  "font_shaping",
-  "compress",
+    "ga",           # Comment in for dev
+    "gif",
+    "apng",
+    "image",
+    "audio_encode",
+    "csv",
+    "xlsx",
+    "json5",
+    "fft",
+    "font_shaping",
+    "compress",
 ]
 binary = [
-  "ctrlc",
-  "notify",
-  "clap",
-  "color-backtrace",
-  "rustyline",
-  "native_sys",
-  "terminal-light",
-  "terminal_size",
+    "ctrlc",
+    "notify",
+    "clap",
+    "color-backtrace",
+    "rustyline",
+    "native_sys",
+    "terminal-light",
+    "terminal_size",
 ]
-binary_batteries = [
-  "ffi",
-  "ogg",
-]
+binary_batteries = ["ffi", "ogg"]
 bytes = [] # No longer used
 clipboard = ["arboard"]
 compress = ["flate2"]
 debug = []
 default = [
-  # "window", # Comment in for dev
-  # "webcam", # Comment in for dev
-  "binary",
-  "batteries",
-  "binary_batteries",
-  "terminal_image",
-  "lsp",
-  "stand",
-  "tls",
-  "invoke",
-  "trash",
-  "native_sys",
-  "raw_mode",
-  "clipboard",
-  "opt",
+    # "window", # Comment in for dev
+    # "webcam", # Comment in for dev
+    "binary",
+    "batteries",
+    "binary_batteries",
+    "terminal_image",
+    "lsp",
+    "stand",
+    "tls",
+    "invoke",
+    "trash",
+    "native_sys",
+    "raw_mode",
+    "clipboard",
+    "opt",
 ]
 ffi = ["libffi", "libloading"]
 fft = ["rustfft", "num-complex"]

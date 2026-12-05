@@ -20,7 +20,7 @@ use crate::{
     value::Value,
 };
 
-use super::{FixedRowsData, MultiOutput, fill_value_shapes, fixed_rows, multi_output};
+use super::{FixedRowsData, MultiOutput, ValueAcc, fill_value_shapes, fixed_rows};
 
 pub(crate) type ValueMonFn = Rc<dyn Fn(Value, usize, &mut Uiua) -> UiuaResult<Value>>;
 type ValueMon2Fn = Box<dyn Fn(Value, usize, &mut Uiua) -> UiuaResult<(Value, Value)>>;
@@ -500,7 +500,7 @@ pub fn each(ops: Ops, env: &mut Uiua) -> UiuaResult {
     let [f] = get_ops(ops, env)?;
     let sig = f.sig;
     match sig.args() {
-        0 => env.without_fill(|env| env.exec(f)),
+        0 => env.without_fill(|env| env.exec(&f)),
         1 => each1(f, env.pop(1)?, env),
         2 => each2(f, env.pop(1)?, env.pop(2)?, env),
         n => {
@@ -527,23 +527,23 @@ pub(crate) fn each1(f: SigNode, mut xs: Value, env: &mut Uiua) -> UiuaResult {
         return Ok(());
     }
     let outputs = f.sig.outputs();
-    let mut new_values = multi_output(outputs, Vec::with_capacity(xs.shape.elements()));
+    let mut new_values = value_accs(outputs, xs.shape.elements());
     let new_shape = xs.shape.clone();
     let is_empty = outputs > 0 && xs.row_count() == 0;
     let per_meta = xs.meta.take_per_meta();
     env.without_fill(|env| -> UiuaResult {
         for val in xs.into_elements() {
             env.push(val);
-            env.exec(f.clone())?;
+            env.exec(&f)?;
             for i in 0..outputs {
-                new_values[i].push(env.pop("each's function result")?);
+                new_values[i].push(env.pop("each's function result")?, env)?;
             }
         }
         Ok(())
     })?;
     for new_values in new_values.into_iter().rev() {
         let mut new_shape = new_shape.clone();
-        let mut eached = env.rows_to_value(new_values)?;
+        let mut eached = new_values.finish();
         if is_empty {
             eached.pop_row();
         }
@@ -575,7 +575,7 @@ fn each2(f: SigNode, mut xs: Value, mut ys: Value, env: &mut Uiua) -> UiuaResult
             bin_pervade_values(xs, ys, xs_fill, ys_fill, outputs, env, |x, y, env| {
                 env.push(y);
                 env.push(x);
-                env.exec(f.clone())?;
+                env.exec(&f)?;
                 (0..outputs)
                     .map(|_| env.pop("each's function result"))
                     .collect::<Result<MultiOutput<_>, _>>()
@@ -600,7 +600,7 @@ fn eachn(f: SigNode, mut args: Vec<Value>, env: &mut Uiua) -> UiuaResult {
     let outputs = f.sig.outputs();
     let is_empty = args.iter().any(|v| v.shape.elements() == 0);
     let elem_count = args.iter().map(|v| v.shape.elements()).max().unwrap() + is_empty as usize;
-    let mut new_values = multi_output(outputs, Vec::with_capacity(elem_count));
+    let mut new_values = value_accs(outputs, elem_count);
     let new_shape = args
         .iter()
         .map(|v| &v.shape)
@@ -621,16 +621,16 @@ fn eachn(f: SigNode, mut args: Vec<Value>, env: &mut Uiua) -> UiuaResult {
             for arg in arg_elems.iter_mut().rev() {
                 env.push(arg.next().unwrap());
             }
-            env.exec(f.clone())?;
+            env.exec(&f)?;
             for i in 0..outputs {
-                new_values[i].push(env.pop("each's function result")?);
+                new_values[i].push(env.pop("each's function result")?, env)?;
             }
         }
         Ok(())
     })?;
     for new_values in new_values.into_iter().rev() {
         let mut new_shape = new_shape.clone();
-        let mut eached = env.rows_to_value(new_values)?;
+        let mut eached = new_values.finish();
         if is_empty {
             eached.pop_row();
         }
@@ -645,7 +645,7 @@ fn eachn(f: SigNode, mut args: Vec<Value>, env: &mut Uiua) -> UiuaResult {
 pub fn rows(f: SigNode, depth: usize, inv: bool, env: &mut Uiua) -> UiuaResult {
     crate::profile_function!();
     match f.sig.args() {
-        0 => env.without_fill(|env| env.exec(f)),
+        0 => env.without_fill(|env| env.exec(&f)),
         1 => rows1(f, env.pop(1)?, depth, inv, env),
         2 => rows2(f, env.pop(1)?, env.pop(2)?, depth, inv, env),
         n => {
@@ -658,15 +658,21 @@ pub fn rows(f: SigNode, depth: usize, inv: bool, env: &mut Uiua) -> UiuaResult {
     }
 }
 
+fn value_accs(outputs: usize, capacity: usize) -> MultiOutput<ValueAcc> {
+    (0..outputs)
+        .map(|_| ValueAcc::with_capacity(capacity))
+        .collect()
+}
+
 fn collect_outputs(
-    outputs: MultiOutput<Vec<Value>>,
+    outputs: MultiOutput<ValueAcc>,
     is_scalar: bool,
     is_empty: bool,
     per_meta: PersistentMeta,
     env: &mut Uiua,
 ) -> UiuaResult {
     for new_rows in outputs.into_iter().rev() {
-        let mut val = env.rows_to_value(new_rows)?;
+        let mut val = new_rows.finish();
         if is_scalar {
             val.undo_fix();
         } else if is_empty {
@@ -696,10 +702,7 @@ pub fn rows1(f: SigNode, mut xs: Value, depth: usize, inv: bool, env: &mut Uiua)
     let outputs = f.sig.outputs();
     let is_scalar = xs.rank() == 0;
     let is_empty = outputs > 0 && xs.row_count() == 0;
-    let mut new_rows = multi_output(
-        outputs,
-        Vec::with_capacity(xs.row_count() + is_empty as usize),
-    );
+    let mut new_rows = value_accs(outputs, xs.row_count() + is_empty as usize);
     let mut per_meta = xs.meta.take_per_meta();
     if depth == 0 {
         env.without_fill(|env| -> UiuaResult {
@@ -708,9 +711,9 @@ pub fn rows1(f: SigNode, mut xs: Value, depth: usize, inv: bool, env: &mut Uiua)
             } else {
                 for row in xs.into_rows() {
                     env.push(row.unboxed_if(inv));
-                    env.exec(f.clone())?;
+                    env.exec(&f)?;
                     for i in 0..outputs {
-                        new_rows[i].push(env.pop("rows' function result")?.boxed_if(inv));
+                        new_rows[i].push(env.pop("rows' function result")?.boxed_if(inv), env)?;
                     }
                 }
             }
@@ -720,7 +723,7 @@ pub fn rows1(f: SigNode, mut xs: Value, depth: usize, inv: bool, env: &mut Uiua)
         for row in xs.into_rows() {
             rows1(f.clone(), row, depth - 1, inv, env)?;
             for i in 0..outputs {
-                new_rows[i].push(env.pop("rows' function result")?);
+                new_rows[i].push(env.pop("rows' function result")?, env)?;
             }
         }
     };
@@ -741,7 +744,7 @@ fn rows2(
         // Simple path if both are scalars
         env.push(ys.unboxed_if(inv));
         env.push(xs.unboxed_if(inv));
-        env.exec(f)?;
+        env.exec(&f)?;
         if inv {
             for val in env.n_mut(outputs)? {
                 *val = Boxed(take(val)).into();
@@ -765,7 +768,7 @@ fn rows2(
             ys.undo_fix();
             ys = ys.unboxed_if(inv);
             let is_empty = outputs > 0 && xs.row_count() == 0;
-            let mut new_rows = multi_output(outputs, Vec::with_capacity(xs.row_count()));
+            let mut new_rows = value_accs(outputs, xs.row_count());
             let mut per_meta = xs.meta.take_per_meta();
             if depth == 0 {
                 env.without_fill(|env| -> UiuaResult {
@@ -783,9 +786,10 @@ fn rows2(
                         for x in xs.into_rows() {
                             env.push(ys.clone());
                             env.push(x.unboxed_if(inv));
-                            env.exec(f.clone())?;
+                            env.exec(&f)?;
                             for i in 0..outputs {
-                                new_rows[i].push(env.pop("rows's function result")?.boxed_if(inv));
+                                new_rows[i]
+                                    .push(env.pop("rows's function result")?.boxed_if(inv), env)?;
                             }
                         }
                     }
@@ -795,7 +799,7 @@ fn rows2(
                 for x in xs.into_rows() {
                     rows2(f.clone(), x, ys.clone(), depth - 1, inv, env)?;
                     for i in 0..outputs {
-                        new_rows[i].push(env.pop("rows's function result")?);
+                        new_rows[i].push(env.pop("rows's function result")?, env)?;
                     }
                 }
             };
@@ -805,7 +809,7 @@ fn rows2(
             xs.undo_fix();
             xs = xs.unboxed_if(inv);
             let is_empty = outputs > 0 && ys.row_count() == 0;
-            let mut new_rows = multi_output(outputs, Vec::with_capacity(ys.row_count()));
+            let mut new_rows = value_accs(outputs, ys.row_count());
             let mut per_meta = ys.meta.take_per_meta();
             if depth == 0 {
                 env.without_fill(|env| -> UiuaResult {
@@ -823,9 +827,10 @@ fn rows2(
                         for y in ys.into_rows() {
                             env.push(y.unboxed_if(inv));
                             env.push(xs.clone());
-                            env.exec(f.clone())?;
+                            env.exec(&f)?;
                             for i in 0..outputs {
-                                new_rows[i].push(env.pop("rows's function result")?.boxed_if(inv));
+                                new_rows[i]
+                                    .push(env.pop("rows's function result")?.boxed_if(inv), env)?;
                             }
                         }
                     }
@@ -835,7 +840,7 @@ fn rows2(
                 for y in ys.into_rows() {
                     rows2(f.clone(), xs.clone(), y, depth - 1, inv, env)?;
                     for i in 0..outputs {
-                        new_rows[i].push(env.pop("rows's function result")?);
+                        new_rows[i].push(env.pop("rows's function result")?, env)?;
                     }
                 }
             };
@@ -854,10 +859,7 @@ fn rows2(
                 )));
             }
             let is_empty = outputs > 0 && (xs.row_count() == 0 || ys.row_count() == 0);
-            let mut new_rows = multi_output(
-                outputs,
-                Vec::with_capacity(xs.row_count() + is_empty as usize),
-            );
+            let mut new_rows = value_accs(outputs, xs.row_count() + is_empty as usize);
             let mut per_meta = xs.meta.take_per_meta().xor(ys.meta.take_per_meta());
             if depth == 0 {
                 env.without_fill(|env| -> UiuaResult {
@@ -867,9 +869,10 @@ fn rows2(
                         for (x, y) in xs.into_rows().zip(ys.into_rows()) {
                             env.push(y.unboxed_if(inv));
                             env.push(x.unboxed_if(inv));
-                            env.exec(f.clone())?;
+                            env.exec(&f)?;
                             for i in 0..outputs {
-                                new_rows[i].push(env.pop("rows's function result")?.boxed_if(inv));
+                                new_rows[i]
+                                    .push(env.pop("rows's function result")?.boxed_if(inv), env)?;
                             }
                         }
                     }
@@ -879,7 +882,7 @@ fn rows2(
                 for (x, y) in xs.into_rows().zip(ys.into_rows()) {
                     rows2(f.clone(), x, y, depth - 1, inv, env)?;
                     for i in 0..outputs {
-                        new_rows[i].push(env.pop("rows's function result")?);
+                        new_rows[i].push(env.pop("rows's function result")?, env)?;
                     }
                 }
             };
@@ -907,8 +910,8 @@ fn rowsn(f: SigNode, args: Vec<Value>, depth: usize, inv: bool, env: &mut Uiua) 
         all_scalar,
         per_meta,
         ..
-    } = fixed_rows(prim.format(), outputs, args.clone(), env)?;
-    let mut new_values = multi_output(outputs, Vec::new());
+    } = fixed_rows(prim.format(), outputs, args, env)?;
+    let mut new_values = value_accs(outputs, row_count);
     if depth == 0 {
         env.without_fill(|env| -> UiuaResult {
             for _ in 0..row_count {
@@ -918,9 +921,9 @@ fn rowsn(f: SigNode, args: Vec<Value>, depth: usize, inv: bool, env: &mut Uiua) 
                         Err(row) => env.push(row.clone().unboxed_if(inv)),
                     }
                 }
-                env.exec(f.clone())?;
+                env.exec(&f)?;
                 for i in 0..outputs {
-                    new_values[i].push(env.pop("rows's function result")?.boxed_if(inv));
+                    new_values[i].push(env.pop("rows's function result")?.boxed_if(inv), env)?;
                 }
             }
             Ok(())
@@ -936,12 +939,12 @@ fn rowsn(f: SigNode, args: Vec<Value>, depth: usize, inv: bool, env: &mut Uiua) 
                 .collect();
             rowsn(f.clone(), args, depth - 1, inv, env)?;
             for i in 0..outputs {
-                new_values[i].push(env.pop("rows's function result")?);
+                new_values[i].push(env.pop("rows's function result")?, env)?;
             }
         }
     };
     for new_values in new_values.into_iter().rev() {
-        let mut rowsed = env.rows_to_value(new_values)?;
+        let mut rowsed = new_values.finish();
         if all_scalar {
             rowsed.undo_fix();
         } else if is_empty {
@@ -990,7 +993,7 @@ pub fn reduce_conjoin_inventory(ops: Ops, env: &mut Uiua) -> UiuaResult {
                 Err(row) => row.unboxed(),
             });
         }
-        env.exec(f)?;
+        env.exec(&f)?;
         let val = env.pop("accumulator")?;
         env.push(Boxed(val));
         return Ok(());
@@ -1002,7 +1005,7 @@ pub fn reduce_conjoin_inventory(ops: Ops, env: &mut Uiua) -> UiuaResult {
             }
         }
         env.without_fill(|env| -> UiuaResult<Value> {
-            env.exec(f.clone())?;
+            env.exec(&f)?;
             env.pop("accumulator")
         })?
     };
@@ -1014,7 +1017,7 @@ pub fn reduce_conjoin_inventory(ops: Ops, env: &mut Uiua) -> UiuaResult {
                     Err(row) => env.push(row.clone().unboxed()),
                 }
             }
-            env.exec(f.clone())?;
+            env.exec(&f)?;
             let item = env.pop("accumulator")?;
             acc = acc.join(item, true, env)?;
         }

@@ -49,6 +49,30 @@ pub(crate) fn get_ops<const N: usize>(
     })
 }
 
+pub(crate) struct ValueAcc {
+    acc: Result<Value, usize>,
+}
+
+impl ValueAcc {
+    pub fn with_capacity(cap: usize) -> Self {
+        Self { acc: Err(cap) }
+    }
+    pub fn push(&mut self, mut row: Value, env: &mut Uiua) -> UiuaResult {
+        match &mut self.acc {
+            Ok(acc) => env.with_removed_fill(|env| acc.append(row, false, env.ctx())),
+            Err(cap) => {
+                val_as_arr!(&mut row, |a| a.data.reserve_min(*cap * a.element_count()));
+                row.fix();
+                self.acc = Ok(row);
+                Ok(())
+            }
+        }
+    }
+    pub fn finish(self) -> Value {
+        self.acc.unwrap_or_default()
+    }
+}
+
 type MultiOutput<T> = SmallVec<[T; 1]>;
 pub(crate) fn multi_output<T: Clone + Default>(n: usize, val: T) -> MultiOutput<T> {
     let mut vec = SmallVec::with_capacity(n);

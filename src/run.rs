@@ -1406,6 +1406,16 @@ impl Uiua {
         self.rt.fill_boundary_stack.pop();
         res
     }
+    /// Do something with the removed fill context set
+    pub fn with_removed_fill<T>(
+        &mut self,
+        in_ctx: impl FnOnce(&mut Self) -> UiuaResult<T>,
+    ) -> UiuaResult<T> {
+        let removed = self.rt.fill_boundary_stack.pop();
+        let res = in_ctx(self);
+        self.rt.fill_boundary_stack.extend(removed);
+        res
+    }
     pub(crate) fn without_fill_but(
         &mut self,
         n: usize,

@@ -265,12 +265,6 @@ fn DocsHome(#[prop(optional)] search: String) -> impl IntoView {
             <li><A href="/docs/design">"Design"</A>" - reasons for some of "{lang}"'s design decisions"</li>
             <li><A href="/docs/technical">"Technical Details"</A>" - notes on the implementation of the "{lang}" interpreter and this website"</li>
             <li><A href="/docs/combinators">"Combinators"</A>" - a list of common combinators implemented in "{lang}</li>
-            <li><a href="https://tankorsmash.unison-services.cloud/s/uiuisms-service/">{
-                match lang() {
-                    "Weewuh" => "Weewisms",
-                    _ => "Uiuisms",
-                }
-            }</a>" - a community catalog of many common "{lang}" snippets"</li>
             <li>
                 <a href="/primitives.json" target="_self">"Primitives JSON"</a>
                 " - a JSON file of all the primitives, for tooling and other projects"</li>

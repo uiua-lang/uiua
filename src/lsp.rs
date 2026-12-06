@@ -1959,11 +1959,11 @@ mod server {
             };
             let (line, col) = lsp_pos_to_uiua(params.text_document_position.position, &doc.input);
             let path = uri_path(&params.text_document_position.text_document.uri);
-            let mut binding: Option<(&BindingInfo, usize)> = None;
+            let mut binding: Option<&BindingInfo> = None;
             // Check for span in bindings
-            for (i, gb) in doc.asm.bindings.iter().enumerate() {
+            for gb in &doc.asm.bindings {
                 if gb.span.contains_line_col_end(line, col) && gb.span.src == path {
-                    binding = Some((gb, i));
+                    binding = Some(gb);
                     break;
                 }
             }
@@ -1971,12 +1971,12 @@ mod server {
             if binding.is_none() {
                 for (name_span, index) in &doc.code_meta.global_references {
                     if name_span.contains_line_col_end(line, col) && name_span.src == path {
-                        binding = Some((&doc.asm.bindings[*index], *index));
+                        binding = Some(&doc.asm.bindings[*index]);
                         break;
                     }
                 }
             }
-            let Some((binding, index)) = binding else {
+            let Some(binding) = binding else {
                 return Ok(None);
             };
             // Collect edits
@@ -1998,21 +1998,25 @@ mod server {
                 let uri = entry.key();
                 let doc = entry.value();
                 for (name_span, idx) in &doc.code_meta.global_references {
-                    if *idx == index {
+                    if doc.asm.bindings[*idx].span == binding.span {
                         let uri = match &name_span.src {
                             InputSrc::Str(_) | InputSrc::Macro(_) => uri.clone(),
                             InputSrc::File(file) => path_to_uri(file)?,
                             InputSrc::Literal(_) => continue,
                         };
-                        changes.entry(uri).or_default().push(TextEdit {
+                        let edit = TextEdit {
                             range: uiua_span_to_lsp(name_span, &doc.asm.inputs),
                             new_text: params.new_name.clone(),
-                        });
+                        };
+                        let edits = changes.entry(uri).or_default();
+                        if !edits.contains(&edit) {
+                            edits.push(edit);
+                        }
                     }
                 }
             }
             Ok(Some(WorkspaceEdit {
-                changes: Some(changes.clone()),
+                changes: Some(changes),
                 document_changes: None,
                 change_annotations: None,
             }))
@@ -2382,21 +2386,24 @@ mod server {
             let (line, col) = lsp_pos_to_uiua(params.text_document_position.position, &doc.input);
             let path = uri_path(&params.text_document_position.text_document.uri);
             // Binding references
-            for (i, binfo) in doc.asm.bindings.iter().enumerate() {
+            for binfo in &doc.asm.bindings {
                 if binfo.span.contains_line_col(line, col) && binfo.span.src == path {
                     let mut locations = Vec::new();
                     for entry in &self.docs {
                         let uri = entry.key();
                         let doc = entry.value();
                         for (name_span, idx) in &doc.code_meta.global_references {
-                            if *idx == i {
+                            if doc.asm.bindings[*idx].span == binfo.span {
                                 let uri = match &name_span.src {
                                     InputSrc::Str(_) | InputSrc::Macro(_) => uri.clone(),
                                     InputSrc::File(file) => path_to_uri(file)?,
                                     InputSrc::Literal(_) => continue,
                                 };
                                 let range = uiua_span_to_lsp(name_span, &doc.asm.inputs);
-                                locations.push(Location { uri, range });
+                                let location = Location { uri, range };
+                                if !locations.contains(&location) {
+                                    locations.push(location);
+                                }
                             }
                         }
                     }

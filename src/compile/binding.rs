@@ -76,17 +76,17 @@ impl Compiler {
                 _ => true,
             };
             if allow_alias {
-                (self.code_meta.global_references).insert(binding.name.span.clone(), bind.index);
                 for (bind, comp) in path_binds.into_iter().zip(&r.path) {
                     (self.code_meta.global_references).insert(comp.module.span.clone(), bind.index);
                 }
                 (self.code_meta.global_references).insert(r.name.span.clone(), bind.index);
-                let bind = if let Some(comment) = meta.comment {
-                    // If a comment is present on the new binding, we must copy the old one
+                let bind = {
+                    // Give the alias its own definition while sharing the original content
                     let kind = old_bind.kind.clone();
                     let old_meta = old_bind.meta.clone();
+                    self.validate_bind(&r.name.value, bind, &r.name.span);
                     let meta = BindingMeta {
-                        comment: Some(comment),
+                        comment: meta.comment.or(old_meta.comment),
                         counts: old_meta.counts.or(meta.counts),
                         deprecation: meta.deprecation.or(old_meta.deprecation),
                         types: old_meta.types,
@@ -97,10 +97,10 @@ impl Compiler {
                         index: self.next_bindex,
                     };
                     self.next_bindex += 1;
+                    let spandex = self.add_span(span.clone());
                     if let Some(sig) = kind.sig()
                         && sig == (0, 1)
                     {
-                        let spandex = self.add_span(span.clone());
                         self.asm.root.extend([
                             Node::CallGlobal(bind.index, sig),
                             Node::BindGlobal {
@@ -112,11 +112,7 @@ impl Compiler {
                     self.asm
                         .add_binding_at(new_bind, kind, Some(span.clone()), meta);
                     new_bind
-                } else {
-                    // If there is no comment, it's a simple name insertion
-                    Bind { public, ..bind }
                 };
-                self.validate_bind(&r.name.value, bind, &r.name.span);
                 self.scope.names.insert(name, bind);
                 return Ok(());
             } else if meta.comment.is_none()

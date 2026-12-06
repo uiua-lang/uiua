@@ -115,7 +115,7 @@ impl Spans {
     /// Get spans and their kinds from Uiua code with a custom backend
     pub fn with_backend(input: &str, backend: impl SysBackend) -> Self {
         let src = InputSrc::Str(0);
-        let (items, _, _) = parse(input, src.clone(), &mut Inputs::default());
+        let (items, _) = parse(input, src.clone(), &mut Inputs::default());
         let spanner = Spanner::new(src, input, backend);
         let spans = spanner.items_spans(&items);
         let inputs = spanner.asm.inputs;
@@ -136,7 +136,7 @@ impl Spans {
     pub fn with_compiler(input: &str, compiler: &Compiler) -> Self {
         let mut compiler = compiler.clone();
         let src = InputSrc::Str(compiler.asm.inputs.strings.len().saturating_sub(1));
-        let (items, _, _) = parse(input, src.clone(), &mut compiler.asm.inputs);
+        let (items, _) = parse(input, src.clone(), &mut compiler.asm.inputs);
         let spanner = Spanner {
             src,
             asm: compiler.asm,
@@ -929,7 +929,7 @@ mod server {
                 .and_then(|curr| pathdiff::diff_paths(&path, curr))
                 .unwrap_or(path);
             let src = InputSrc::File(path.into());
-            let (items, _, _) = parse(&input, src.clone(), &mut Inputs::default());
+            let (items, _) = parse(&input, src.clone(), &mut Inputs::default());
             let spanner = Spanner::new(src, &input, NativeSys);
             let spans = spanner.items_spans(&items);
             Self {

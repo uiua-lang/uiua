@@ -6,6 +6,7 @@ Uiua is not yet stable.
 This version is not yet released. If you are reading this on the website, then these changes are live here.
 ### Language
 - Minor breaking change: [`under ⍜`](https://uiua.org/docs/under) with [`content ◇`](https://uiua.org/docs/content), [`inventory ⍚`](https://uiua.org/docs/inventory), or [`reduce /`](https://uiua.org/docs/reduce) format string now only re-boxes outputs corresponding to boxed inputs
+- Add the `# Ignore!` semantic comment which suppresses style and advice dianostics on a line or binding
 - Add based integer literals ([numbers tutorial](https://uiua.org/tutorial/Types#numbers))
 - Change a few glyphs:
   - Change [`stencil ◫`](https://uiua.org/docs/stencil)'s glyph from `⧈` to `◫`. It looks more like a window.

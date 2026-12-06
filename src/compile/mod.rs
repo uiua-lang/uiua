@@ -1,6 +1,7 @@
 pub(crate) mod algebra;
 mod binding;
 mod data;
+mod diagnostics;
 mod import;
 pub(crate) mod invert;
 mod modifier;
@@ -47,6 +48,7 @@ use crate::{
     },
     types::TypeSig,
 };
+use diagnostics::*;
 pub(crate) use modifier::*;
 pub use pre_eval::PreEvalMode;
 
@@ -75,6 +77,8 @@ pub struct Compiler {
     in_try: bool,
     /// Whether the compiler is in a fill
     in_fill: bool,
+    /// Whether to ignore ignorable diagnostics
+    ignore: bool,
     /// Accumulated errors
     errors: Vec<UiuaError>,
     /// Primitives that have emitted errors because they are deprecated
@@ -114,6 +118,7 @@ impl Default for Compiler {
             comptime_depth: 0,
             in_try: false,
             in_fill: false,
+            ignore: false,
             errors: Vec::new(),
             deprecated_prim_errors: HashSet::new(),
             deprecated_const_errors: HashSet::new(),
@@ -135,6 +140,7 @@ struct BindingPrelude {
     track_caller: bool,
     no_inline: bool,
     external: bool,
+    ignore: bool,
     type_sig: Option<Sp<usize>>,
     deprecation: Option<EcoString>,
 }
@@ -425,15 +431,6 @@ impl Compiler {
         self.pre_eval_mode = mode;
         self
     }
-    /// Set whether to print diagnostics as they are encountered
-    ///
-    /// If this is set to false, diagnostics will be accumulated and can be retrieved with [`Compiler::take_diagnostics`]
-    ///
-    /// Defaults to false
-    pub fn print_diagnostics(&mut self, print_diagnostics: bool) -> &mut Self {
-        self.print_diagnostics = print_diagnostics;
-        self
-    }
     /// Set the run mode
     pub fn mode(&mut self, mode: RunMode) -> &mut Self {
         self.mode = mode;
@@ -547,10 +544,8 @@ impl Compiler {
     }
     fn load_impl(&mut self, input: &str, src: InputSrc) -> UiuaResult<&mut Self> {
         let node_start = self.asm.root.len();
-        let (items, errors, diagnostics) = parse(input, src.clone(), &mut self.asm.inputs);
-        for diagnostic in diagnostics {
-            self.emit_diagnostic_impl(diagnostic);
-        }
+        let (items, errors) = parse(input, src.clone(), &mut self.asm.inputs);
+        self.long_line_diagnostics(input, &src);
         if !errors.is_empty() {
             return Err(UiuaErrorKind::Parse(errors, self.asm.inputs.clone().into()).into());
         }
@@ -733,7 +728,7 @@ impl Compiler {
             Item::Module(m) => self.module(m, take(prelude)),
             Item::Words(line) => self.top_level_words(line, must_run, mode, prelude),
             Item::Binding(binding) => self.binding(binding, take(prelude)),
-            Item::Import(import) => self.import(import, take(prelude).comment),
+            Item::Import(import) => self.import(import, take(prelude)),
             Item::Data(defs) => {
                 for data in defs {
                     self.data_def(data, true, take(prelude))?
@@ -755,6 +750,7 @@ impl Compiler {
                 }
             }
             Word::TypeSigComment { i } => prelude.type_sig = Some(word.span.clone().sp(*i)),
+            Word::SemanticComment(SemanticComment::Ignore) => prelude.ignore = true,
             Word::SemanticComment(SemanticComment::NoInline) => prelude.no_inline = true,
             Word::SemanticComment(SemanticComment::TrackCaller) => prelude.track_caller = true,
             Word::SemanticComment(SemanticComment::External) => prelude.external = true,
@@ -961,17 +957,17 @@ impl Compiler {
     // Compile a line, checking an end-of-line signature comment
     fn line(&mut self, mut line: Vec<Sp<Word>>) -> UiuaResult<Node> {
         let comment_sig = line_sig(&line);
-        let output_comment = if line
-            .last()
-            .is_some_and(|w| matches!(w.value, Word::OutputComment { .. }))
-        {
-            let word = line.pop().unwrap();
-            Some(self.word(word)?)
-        } else {
-            None
-        };
+        let output_comment =
+            if (line.last()).is_some_and(|w| matches!(w.value, Word::OutputComment { .. })) {
+                let word = line.pop().unwrap();
+                Some(self.word(word)?)
+            } else {
+                None
+            };
+        let ignore = (line.last())
+            .is_some_and(|w| matches!(w.value, Word::SemanticComment(SemanticComment::Ignore)));
         // Actually compile the line
-        let mut node = self.words(line)?;
+        let mut node = self.ignore_diagnostics(ignore, |comp| comp.words(line))?;
         node.extend(output_comment);
         // Validate line signature
         if let Some(comment_sig) = comment_sig {
@@ -1034,29 +1030,6 @@ impl Compiler {
             }
         }
     }
-    /// Validate a `DocCommentSig` against a macro.
-    fn apply_macro_comment(
-        &mut self,
-        margs: usize,
-        comment_sig: &DocCommentSig,
-        name: &str,
-        span: &CodeSpan,
-    ) {
-        let Some(functions) = &comment_sig.functions else {
-            return;
-        };
-        if functions.len() != margs {
-            self.emit_diagnostic(
-                format!(
-                    "{name} comment lists {} function{}, but it takes {margs}",
-                    functions.len(),
-                    if functions.len() == 1 { "" } else { "s" }
-                ),
-                DiagnosticKind::Warning,
-                span.clone(),
-            );
-        }
-    }
     fn words_sig(&mut self, words: Vec<Sp<Word>>) -> UiuaResult<SigNode> {
         let span = words
             .first()
@@ -1084,6 +1057,27 @@ impl Compiler {
         }
 
         // Diagnostics
+        for pair in words.windows(2) {
+            if let (Word::Primitive(Primitive::Not), Word::Primitive(prim)) =
+                (&pair[0].value, &pair[1].value)
+            {
+                use Primitive::*;
+                for (a, b) in [(Eq, Ne), (Lt, Ge), (Gt, Le)] {
+                    let preferred = if *prim == a {
+                        b
+                    } else if *prim == b {
+                        a
+                    } else {
+                        continue;
+                    };
+                    self.emit_diagnostic(
+                        format!("Prefer `{preferred}` over `{Not}{prim}` for clarity"),
+                        DiagnosticKind::Style,
+                        pair[0].span.clone().merge(pair[1].span.clone()),
+                    );
+                }
+            }
+        }
         for (i, word) in words.iter().enumerate() {
             if let Word::Primitive(Primitive::Join) = word.value {
                 let j = (words[i + 1..].iter())
@@ -1273,6 +1267,11 @@ impl Compiler {
     }
     fn word(&mut self, word: Sp<Word>) -> UiuaResult<Node> {
         self.check_depth(&word.span)?;
+        if let Word::Number(n, text) = &word.value
+            && !matches!(n, NumWord::Err(_))
+        {
+            self.number_diagnostics(text, &word.span);
+        }
         let res = match word.value {
             Word::Number(NumWord::Real(n), _) => {
                 Node::new_push(n, self.add_span(word.span.clone()))
@@ -1741,6 +1740,10 @@ impl Compiler {
     #[must_use]
     fn semantic_comment(&mut self, comment: SemanticComment, span: CodeSpan, inner: Node) -> Node {
         match comment {
+            SemanticComment::Ignore => {
+                // Should be handled during compilation
+                inner
+            }
             SemanticComment::Experimental => {
                 self.scope.experimental = true;
                 inner
@@ -2413,36 +2416,6 @@ impl Compiler {
         };
         Ok(Node::Mod(prim, ops, span))
     }
-    fn handle_primitive_deprecation(&mut self, prim: Primitive, span: &CodeSpan) {
-        if let Some(suggestion) = prim.deprecation_suggestion() {
-            if !self.deprecated_prim_errors.insert(prim) {
-                return;
-            }
-            let suggestion = if suggestion.is_empty() {
-                String::new()
-            } else {
-                format!(", {suggestion}")
-            };
-            self.emit_diagnostic(
-                format!(
-                    "{} is deprecated and will be removed in a future version{}",
-                    prim.format(),
-                    suggestion
-                ),
-                DiagnosticKind::Warning,
-                span.clone(),
-            );
-        }
-    }
-    fn handle_primitive_experimental(&mut self, prim: Primitive, span: &CodeSpan) {
-        if prim.is_experimental() {
-            self.experimental_error_it(span, || prim.format());
-        }
-    }
-    fn validate_primitive(&mut self, prim: Primitive, span: &CodeSpan) {
-        self.handle_primitive_experimental(prim, span);
-        self.handle_primitive_deprecation(prim, span);
-    }
     fn primitive(&mut self, prim: Primitive, span: CodeSpan) -> Node {
         self.validate_primitive(prim, &span);
         let spandex = self.add_span(span.clone());
@@ -2452,11 +2425,6 @@ impl Compiler {
                 Node::ImplPrim(ImplPrimitive::MvImpl(MvMode::default()), spandex)
             }
             prim => Node::Prim(prim, spandex),
-        }
-    }
-    fn validate_binding_name(&mut self, name: &str, span: &CodeSpan) {
-        if name.contains('&') {
-            self.add_error(span.clone(), "User-defined names may not contain `&`");
         }
     }
     #[allow(clippy::match_single_binding)]
@@ -3098,151 +3066,6 @@ impl Compiler {
             );
         }
         n.unsigned_abs() as usize
-    }
-    fn subscript_experimental(&mut self, prim: Primitive, span: &CodeSpan) {
-        self.experimental_error(span, || {
-            format!(
-                "Subcripted {} is experimental. To use it, \
-                add `# Experimental!` to the top of the file.",
-                prim.format()
-            )
-        });
-    }
-    /// Get all diagnostics
-    pub fn diagnostics(&self) -> &BTreeSet<Diagnostic> {
-        &self.diagnostics
-    }
-    /// Get all diagnostics mutably
-    pub fn diagnostics_mut(&mut self) -> &mut BTreeSet<Diagnostic> {
-        &mut self.diagnostics
-    }
-    /// Take all diagnostics
-    ///
-    /// These are only available if `print_diagnostics` is `false`
-    pub fn take_diagnostics(&mut self) -> BTreeSet<Diagnostic> {
-        take(&mut self.diagnostics)
-    }
-    /// Construct and add a diagnostic with a custom span
-    pub fn emit_diagnostic(
-        &mut self,
-        message: impl Into<String>,
-        kind: DiagnosticKind,
-        span: impl Into<Span>,
-    ) {
-        let inputs = self.asm.inputs.clone();
-        self.emit_diagnostic_impl(Diagnostic::new(message.into(), span, kind, inputs));
-    }
-    #[allow(clippy::print_stdout)]
-    fn emit_diagnostic_impl(&mut self, diagnostic: Diagnostic) {
-        if self.print_diagnostics {
-            eprintln!("{}", diagnostic.report());
-        } else {
-            self.diagnostics.insert(diagnostic);
-        }
-    }
-    fn add_error(&mut self, span: impl Into<Span>, message: impl ToString) {
-        let e = self.error(span, message);
-        self.errors.push(e);
-    }
-    fn experimental_error<S>(&mut self, span: &CodeSpan, message: impl FnOnce() -> S)
-    where
-        S: fmt::Display,
-    {
-        if !self.allow_experimental() {
-            self.scope.experimental_error = true;
-            self.add_error(span.clone(), message().to_string());
-        }
-    }
-    fn experimental_error_it<S>(&mut self, span: &CodeSpan, thing: impl FnOnce() -> S)
-    where
-        S: fmt::Display,
-    {
-        self.experimental_error(span, || {
-            format!(
-                "{} is experimental. Add `# Experimental!` \
-                to the top of the file to use it.",
-                thing()
-            )
-        })
-    }
-    fn experimental_error_them<S>(&mut self, span: &CodeSpan, thing: impl FnOnce() -> S)
-    where
-        S: fmt::Display,
-    {
-        self.experimental_error(span, || {
-            format!(
-                "{} are experimental. Add `# Experimental!` \
-                to the top of the file to use them.",
-                thing()
-            )
-        })
-    }
-    fn allow_experimental(&self) -> bool {
-        let take = (self.scopes())
-            .position(|sc| matches!(sc.kind, ScopeKind::File(_)))
-            .map(|i| i + 1)
-            .unwrap_or(usize::MAX);
-        (self.scopes().take(take)).any(|sc| sc.experimental || sc.experimental_error)
-    }
-    fn error_impl(asm: &Assembly, span: impl Into<Span>, message: impl ToString) -> UiuaError {
-        UiuaErrorKind::Run {
-            message: span.into().sp(message.to_string()),
-            info: Vec::new(),
-            inputs: asm.inputs.clone().into(),
-        }
-        .into()
-    }
-    fn error(&self, span: impl Into<Span>, message: impl ToString) -> UiuaError {
-        Self::error_impl(&self.asm, span.into(), message)
-    }
-    fn error_with_info<S, M>(
-        &self,
-        span: impl Into<Span>,
-        message: impl ToString,
-        info: impl IntoIterator<Item = (S, M)>,
-    ) -> UiuaError
-    where
-        S: Into<Span>,
-        M: ToString,
-    {
-        UiuaErrorKind::Run {
-            message: span.into().sp(message.to_string()),
-            info: info
-                .into_iter()
-                .map(|(s, m)| s.into().sp(m.to_string()))
-                .collect(),
-            inputs: self.asm.inputs.clone().into(),
-        }
-        .into()
-    }
-    fn validate_bind(&mut self, name: &str, bindex: Bind, span: &CodeSpan) {
-        // Emit deprecation warning
-        if let Some(suggestion) = &self.asm.bindings[bindex.index].meta.deprecation {
-            let mut message = format!("{name} is deprecated");
-            if !suggestion.is_empty() {
-                message.push_str(". ");
-                message.push_str(suggestion);
-                if message.ends_with(char::is_alphanumeric) {
-                    message.push('.');
-                }
-            }
-            self.emit_diagnostic(message, DiagnosticKind::Warning, span.clone());
-        }
-        // Validate public
-        if bindex.public {
-            return;
-        }
-        let get = |scope: &Scope| {
-            (scope.names.get_last(name)).or_else(|| scope.names.get_last(name.strip_suffix('!')?))
-        };
-        if !bindex.public
-            && get(&self.scope)
-                .filter(|l| l.public || !matches!(self.scope.kind, ScopeKind::AllInModule))
-                .or_else(|| self.scopes_to_file().skip(1).find_map(get))
-                .is_none_or(|l| l.index != bindex.index)
-        {
-            self.add_error(span.clone(), format!("`{name}` is private"));
-        }
     }
     /// Get a span by its index
     pub fn get_span(&self, span: usize) -> Span {

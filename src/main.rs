@@ -254,7 +254,7 @@ fn main() {
                     .map_err(|e| format!("Failed to read file: {e}"))
                     .unwrap_or_else(fail);
                 let mut inputs = Default::default();
-                let (items, errors, _) = parse(&input, &path, &mut inputs);
+                let (items, errors) = parse(&input, &path, &mut inputs);
                 if !errors.is_empty() {
                     eprintln!(
                         "{}",

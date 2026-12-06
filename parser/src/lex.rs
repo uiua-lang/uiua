@@ -873,6 +873,8 @@ impl From<SemanticComment> for Token {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[allow(clippy::manual_non_exhaustive)]
 pub enum SemanticComment {
+    /// Ignore non-warning non-error diagnostics
+    Ignore,
     /// Allow experimental features
     Experimental,
     /// Prevent stack traces from going deeper
@@ -896,6 +898,7 @@ use SemanticComment::*;
 impl fmt::Display for SemanticComment {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            SemanticComment::Ignore => write!(f, "# Ignore!"),
             SemanticComment::Experimental => write!(f, "# Experimental!"),
             SemanticComment::NoInline => write!(f, "# No inline!"),
             SemanticComment::TrackCaller => write!(f, "# Track caller!"),
@@ -1284,6 +1287,7 @@ impl<'a> Lexer<'a> {
                             comment.remove(0);
                         }
                         match comment.trim() {
+                            "Ignore!" => self.end(Ignore, start),
                             "Experimental!" => self.end(Experimental, start),
                             "No inline!" => self.end(NoInline, start),
                             "Track caller!" => self.end(TrackCaller, start),

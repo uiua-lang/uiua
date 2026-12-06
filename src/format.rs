@@ -408,7 +408,7 @@ pub fn format_str(input: &str, config: &FormatConfig) -> UiuaResult<FormatOutput
 
 fn format_impl(input: &str, src: InputSrc, config: &FormatConfig) -> UiuaResult<FormatOutput> {
     let mut inputs = Inputs::default();
-    let (items, errors, _) = parse(input, src.clone(), &mut inputs);
+    let (items, errors) = parse(input, src.clone(), &mut inputs);
     if errors.is_empty() {
         let (output, glyph_map) = Formatter {
             src,

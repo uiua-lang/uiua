@@ -435,6 +435,29 @@ impl Compiler {
         mut modified: Modified,
         subscript: Option<Sp<Subscript>>,
     ) -> UiuaResult<Node> {
+        // Diagnostics
+        if modified.modifier.value == Modifier::Primitive(Primitive::Un) {
+            single_word_and(&modified.operands, |inverted| {
+                if let Word::Array(arr) = &inverted.value
+                    && arr_is_normal_di(arr)
+                {
+                    self.emit_diagnostic(
+                        format!(
+                            "Prefer `{}{}` ({}{}) over `{}[{}{}]`",
+                            Primitive::Un,
+                            Primitive::Couple,
+                            Primitive::Un.name(),
+                            Primitive::Couple.name(),
+                            Primitive::Un,
+                            Primitive::Dip,
+                            Primitive::Identity
+                        ),
+                        DiagnosticKind::Style,
+                        modified.modifier.span.clone().merge(inverted.span.clone()),
+                    );
+                }
+            });
+        }
         let mut op_count = modified.code_operands().count();
 
         // De-sugar function pack
@@ -545,16 +568,6 @@ impl Compiler {
         let ops = self.modifier_operands(&modified.modifier.value, modified.operands)?;
 
         Ok(Node::Mod(prim, ops, span))
-    }
-    fn suppress_diagnostics<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let diagnostics = take(&mut self.diagnostics);
-        let print_diagnostics = take(&mut self.print_diagnostics);
-        let res = f(self);
-        self.diagnostics
-            .retain(|d| d.kind >= DiagnosticKind::Warning);
-        self.diagnostics.extend(diagnostics);
-        self.print_diagnostics = print_diagnostics;
-        res
     }
     /// Compile modifier args
     fn modifier_operands(
@@ -2320,7 +2333,7 @@ impl Compiler {
     }
     fn quote(&mut self, code: &str, name: Option<Ident>, span: &CodeSpan) -> UiuaResult<Node> {
         let src = InputSrc::Macro(span.clone().into());
-        let (items, errors, _) = parse(code, src, &mut self.asm.inputs);
+        let (items, errors) = parse(code, src, &mut self.asm.inputs);
         if !errors.is_empty() {
             return Err(UiuaErrorKind::Parse(errors, self.asm.inputs.clone().into())
                 .error()

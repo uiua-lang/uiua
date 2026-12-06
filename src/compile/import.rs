@@ -4,7 +4,7 @@ impl Compiler {
     pub(super) fn import(
         &mut self,
         import: crate::ast::Import,
-        prev_com: Option<EcoString>,
+        prelude: BindingPrelude,
     ) -> UiuaResult {
         // Import module
         let module = self.import_module_from_path(&import.path.value, &import.path.span)?;
@@ -29,6 +29,9 @@ impl Compiler {
         }
         // Bind name
         if let Some(name) = import.name {
+            self.ignore_diagnostics(prelude.ignore, |comp| {
+                comp.validate_binding_name(&name.value, &name.span);
+            });
             let global_index = self.next_bindex;
             self.next_bindex += 1;
             let bind = Bind {
@@ -36,7 +39,8 @@ impl Compiler {
                 public: import.public,
             };
             let meta = BindingMeta {
-                comment: prev_com
+                comment: prelude
+                    .comment
                     .or_else(|| module.comment.clone())
                     .map(|text| DocComment::from(text.as_str())),
                 ..Default::default()

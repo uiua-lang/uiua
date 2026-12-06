@@ -12,8 +12,8 @@ use std::{
 use ecow::EcoString;
 
 use crate::{
-    BindingCounts, Complex, Diagnostic, DiagnosticKind, Ident, Inputs, NumComponent,
-    NumericSubscript, Primitive, Signature, SubscriptNumber,
+    BindingCounts, Complex, Ident, Inputs, NumComponent, NumericSubscript, Primitive, Signature,
+    SubscriptNumber,
     ast::*,
     lex::{AsciiToken::*, Token::*, *},
 };
@@ -104,10 +104,6 @@ impl fmt::Display for ParseError {
     }
 }
 
-const STYLE_MAX_WIDTH: usize = 40;
-const ADVICE_MAX_WIDTH: usize = 60;
-const WARNING_MAX_WIDTH: usize = 80;
-
 impl Error for ParseError {}
 
 /// Parse Uiua code into an AST
@@ -115,98 +111,18 @@ pub fn parse(
     input: &str,
     src: impl IntoInputSrc,
     inputs: &mut Inputs,
-) -> (Vec<Item>, Vec<Sp<ParseError>>, Vec<Diagnostic>) {
-    let (tokens, lex_errors, src) = lex(input, src, inputs);
+) -> (Vec<Item>, Vec<Sp<ParseError>>) {
+    let (tokens, lex_errors, _) = lex(input, src, inputs);
     fn parse(
         input: &str,
         inputs: &mut Inputs,
         tokens: Vec<Sp<crate::lex::Token>>,
         lex_errors: Vec<Sp<LexError>>,
-        src: InputSrc,
-    ) -> (Vec<Item>, Vec<Sp<ParseError>>, Vec<Diagnostic>) {
+    ) -> (Vec<Item>, Vec<Sp<ParseError>>) {
         let errors: Vec<_> = lex_errors
             .into_iter()
             .map(|e| e.map(ParseError::Lex))
             .collect();
-        let mut diagnostics = Vec::new();
-
-        // Check for lines that are too long
-        if !matches!(src, InputSrc::Macro(_)) {
-            for line in tokens.split(|t| matches!(t.value, Newline)) {
-                let mut heuristic = 0;
-                let mut first = None;
-                let mut toks = line.iter().peekable();
-                let mut array_depth = 0i32;
-                let mut underscore = false;
-                while let Some(tok) = toks.next() {
-                    first = first.or(Some(&tok.span));
-                    let start = heuristic;
-                    heuristic += match &tok.value {
-                        Spaces | Comment => 0,
-                        Simple(OpenBracket | OpenCurly) => {
-                            array_depth += 1;
-                            1
-                        }
-                        Simple(CloseBracket | CloseCurly) => {
-                            array_depth -= 1;
-                            0
-                        }
-                        Simple(CloseParen) => 0,
-                        Simple(Underscore) => {
-                            underscore = true;
-                            0
-                        }
-                        MultilineString(_) => {
-                            while let Some(MultilineString(_)) = toks.peek().map(|t| &t.value) {
-                                toks.next();
-                            }
-                            1
-                        }
-                        MultilineFormatStr(_) => {
-                            while let Some(MultilineFormatStr(_)) = toks.peek().map(|t| &t.value) {
-                                toks.next();
-                            }
-                            1
-                        }
-                        Number | Str(_) | Char(_) if array_depth > 0 => 0,
-                        _ => 1,
-                    };
-                    if heuristic > start && underscore {
-                        underscore = false;
-                        heuristic = start;
-                    }
-                }
-                if heuristic <= STYLE_MAX_WIDTH {
-                    continue;
-                }
-                let first = first.unwrap().clone();
-                let last = line.last().unwrap().span.clone();
-                let span = first.merge(last);
-                let (kind, face) = if heuristic > WARNING_MAX_WIDTH {
-                    (DiagnosticKind::Warning, '😤')
-                } else if heuristic > ADVICE_MAX_WIDTH {
-                    (DiagnosticKind::Advice, '😠')
-                } else {
-                    (DiagnosticKind::Style, '🤨')
-                };
-                let max = match kind {
-                    DiagnosticKind::Style => STYLE_MAX_WIDTH,
-                    DiagnosticKind::Advice => ADVICE_MAX_WIDTH,
-                    DiagnosticKind::Warning => WARNING_MAX_WIDTH,
-                    DiagnosticKind::Info => unreachable!(),
-                };
-                diagnostics.push(Diagnostic::new(
-                    format!(
-                        "Split this into multiple lines \
-                        (heuristic: {heuristic}/{max}) {face}"
-                    ),
-                    span,
-                    kind,
-                    inputs.clone(),
-                ));
-            }
-        }
-
         // Parse
         let base = 0u8;
         let mut parser = Parser {
@@ -215,7 +131,6 @@ pub fn parse(
             tokens,
             index: 0,
             errors,
-            diagnostics,
             next_output_comment: 0,
             next_type_sig_comment: 0,
             start_addr: &base as *const u8 as usize,
@@ -237,9 +152,9 @@ pub fn parse(
             let error = error.clone();
             errors = vec![error];
         }
-        (items, errors, parser.diagnostics)
+        (items, errors)
     }
-    parse(input, inputs, tokens, lex_errors, src)
+    parse(input, inputs, tokens, lex_errors)
 }
 
 struct Parser<'i> {
@@ -250,7 +165,6 @@ struct Parser<'i> {
     next_output_comment: usize,
     next_type_sig_comment: usize,
     errors: Vec<Sp<ParseError>>,
-    diagnostics: Vec<Diagnostic>,
     start_addr: usize,
 }
 
@@ -504,18 +418,6 @@ impl Parser<'_> {
             public,
             array_macro,
         } = self.binding_init()?;
-        // Bad name advice
-        if ["\u{200b}", "\u{200c}", "\u{200d}"]
-            .iter()
-            .any(|bad_name| &*name.value == *bad_name)
-        {
-            self.diagnostics.push(Diagnostic::new(
-                "Maybe don't".into(),
-                name.span.clone(),
-                DiagnosticKind::Advice,
-                self.inputs.clone(),
-            ));
-        }
         // Signature
         let words_start = self.index;
         let signature = self.signature(true);
@@ -596,7 +498,6 @@ impl Parser<'_> {
             })
         };
 
-        self.validate_binding_name(&name);
         Some(Binding {
             name,
             arrow_span,
@@ -760,35 +661,6 @@ impl Parser<'_> {
             func,
         })
     }
-    fn validate_binding_name(&mut self, name: &Sp<Ident>) {
-        if name
-            .value
-            .trim_end_matches(['!', '‼', '\'', '′', '″', '‴'])
-            .chars()
-            .count()
-            >= 2
-            && name.value.chars().next().unwrap().is_ascii_lowercase()
-        {
-            let captialized: String = name
-                .value
-                .chars()
-                .next()
-                .map(|c| c.to_ascii_uppercase())
-                .into_iter()
-                .chain(name.value.chars().skip(1))
-                .collect();
-            self.diagnostics.push(Diagnostic::new(
-                format!(
-                    "Binding names with 2 or more characters should be TitleCase \
-                    to avoid collisions with future builtin functions. Try `{}` instead of `{}`.",
-                    captialized, name.value
-                ),
-                name.span.clone(),
-                DiagnosticKind::Advice,
-                self.inputs.clone(),
-            ));
-        }
-    }
     fn tilde(&mut self) -> Option<(CodeSpan, bool)> {
         (self.exact(Tilde.into()).map(|s| (s, true))).or_else(|| {
             self.exact(TildeStroke)
@@ -876,12 +748,11 @@ impl Parser<'_> {
                 lines.push(Some(line));
             }
         }
-        if let Some(name) = &name {
-            self.validate_binding_name(name);
-            if name.value.contains(['!', '‼']) {
-                self.errors
-                    .push(name.span.clone().sp(ParseError::ModifierImportName));
-            }
+        if let Some(name) = &name
+            && name.value.contains(['!', '‼'])
+        {
+            self.errors
+                .push(name.span.clone().sp(ParseError::ModifierImportName));
         }
         Some(Import {
             name,
@@ -1038,44 +909,9 @@ impl Parser<'_> {
             (a, 1)
         })
     }
-    #[allow(clippy::single_match)]
     fn words(&mut self) -> Option<Vec<Sp<Word>>> {
         let mut words: Vec<Sp<Word>> = Vec::new();
         while let Some(word) = self.word() {
-            if let Some(prev) = words.iter().filter(|w| w.value.is_code()).nth_back(0) {
-                // Diagnostics
-                use Primitive::*;
-                let span = || prev.span.clone().merge(word.span.clone());
-                match (&prev.value, &word.value) {
-                    (Word::Primitive(a), Word::Primitive(b)) => {
-                        match (a, b) {
-                            // Not comparisons
-                            (Not, prim) => {
-                                for (a, b) in [(Eq, Ne), (Lt, Ge), (Gt, Le)] {
-                                    if *prim == a {
-                                        self.diagnostics.push(Diagnostic::new(
-                                            format!("Prefer `{b}` over `{Not}{prim}` for clarity"),
-                                            span(),
-                                            DiagnosticKind::Style,
-                                            self.inputs.clone(),
-                                        ));
-                                    } else if *prim == b {
-                                        self.diagnostics.push(Diagnostic::new(
-                                            format!("Prefer `{a}` over `{Not}{prim}` for clarity"),
-                                            span(),
-                                            DiagnosticKind::Style,
-                                            self.inputs.clone(),
-                                        ));
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                    _ => {}
-                }
-            }
-
             words.push(word);
         }
         if words.is_empty() { None } else { Some(words) }
@@ -1221,55 +1057,6 @@ impl Parser<'_> {
         } else {
             mod_span.clone()
         };
-
-        match &modifier {
-            Modifier::Primitive(Primitive::Un) => {
-                single_word_and(&args, |inverted| {
-                    if let Word::Array(arr) = &inverted.value
-                        && arr_is_normal_di(arr)
-                    {
-                        self.diagnostics.pop(); // Pop lower diagnostic
-                        self.diagnostics.push(Diagnostic::new(
-                            format!(
-                                "Prefer `{}{}` ({}{}) over `{}[{}{}]`",
-                                Primitive::Un,
-                                Primitive::Couple,
-                                Primitive::Un.name(),
-                                Primitive::Couple.name(),
-                                Primitive::Un,
-                                Primitive::Dip,
-                                Primitive::Identity
-                            ),
-                            span.clone(),
-                            DiagnosticKind::Style,
-                            self.inputs.clone(),
-                        ));
-                    }
-                });
-            }
-            Modifier::Primitive(Primitive::Bracket) => {
-                let mut operands = Vec::new();
-                if let Some(Sp {
-                    value: Word::Pack(pack),
-                    ..
-                }) = args.first()
-                {
-                    operands.extend(
-                        pack.branches
-                            .iter()
-                            .map(|branch| Word::Func(branch.value.clone())),
-                    );
-                } else {
-                    operands.extend(
-                        args.iter()
-                            .map(|arg| &arg.value)
-                            .filter(|word| word.is_code())
-                            .cloned(),
-                    );
-                }
-            }
-            _ => (),
-        }
 
         let mut word = span.sp(Word::Modified(Box::new(Modified {
             modifier: mod_span.sp(modifier),
@@ -1535,28 +1322,7 @@ impl Parser<'_> {
                         s.into()
                     }
                 }
-                Ok(_) if s.contains(',') => {
-                    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
-                    if let Some(sec) = (whole.split(',').skip(1).find(|sec| sec.len() <= 1))
-                        .filter(|_| whole.contains(','))
-                        .or_else(|| {
-                            (frac.rsplit(',').skip(1).find(|sec| sec.len() <= 1))
-                                .filter(|_| frac.contains(','))
-                        })
-                        .or_else(|| {
-                            (whole.rsplit(',').next())
-                                .filter(|sec| sec.len() <= 2 && whole.contains(','))
-                        })
-                    {
-                        self.diagnostics.push(Diagnostic::new(
-                            format!("Number section `{sec}` is too short"),
-                            span.clone(),
-                            DiagnosticKind::Style,
-                            self.inputs.clone(),
-                        ));
-                    }
-                    s.into()
-                }
+                Ok(_) if s.contains(',') => s.into(),
                 Ok(_) if s.contains('.') && s.ends_with('0') => s.into(),
                 Ok(n) => n.to_string(),
                 Err(_) => s.into(),
@@ -2337,38 +2103,4 @@ pub fn trim_spaces(words: &[Sp<Word>], trim_end: bool) -> &[Sp<Word>] {
         return &[];
     }
     &words[start..end]
-}
-
-fn single_word_and<'a, I>(words: I, mut f: impl FnMut(&Sp<Word>))
-where
-    I: IntoIterator<Item = &'a Sp<Word>>,
-    I::IntoIter: Clone,
-{
-    let mut iter = words.into_iter();
-    if iter.clone().filter(|w| w.value.is_code()).count() == 1 {
-        f(iter.find(|w| w.value.is_code()).unwrap())
-    }
-}
-
-fn arr_is_normal_di(arr: &Arr) -> bool {
-    if arr.boxes {
-        return false;
-    }
-    let mut is_di = false;
-    single_word_and(
-        (arr.lines.iter()).flat_map(|item| item.words_or([].as_slice(), |words| words)),
-        |m| {
-            if let Word::Modified(m) = &m.value {
-                let Modified {
-                    modifier, operands, ..
-                } = &**m;
-                if let Modifier::Primitive(Primitive::Dip) = modifier.value {
-                    single_word_and(operands, |f| {
-                        is_di = matches!(f.value, Word::Primitive(Primitive::Identity));
-                    })
-                }
-            }
-        },
-    );
-    is_di
 }

@@ -10,11 +10,14 @@ impl Compiler {
         mut binding: Binding,
         mut prelude: BindingPrelude,
     ) -> UiuaResult {
-        let public = binding.public;
-
         if (binding.words.iter().last()).is_some_and(|w| self.prelude_word(w, &mut prelude)) {
             binding.words.pop();
         }
+
+        self.ignore_diagnostics(prelude.ignore, |comp| comp.binding_inner(binding, prelude))
+    }
+    fn binding_inner(&mut self, binding: Binding, prelude: BindingPrelude) -> UiuaResult {
+        let public = binding.public;
 
         // If marked external and already bound, don't bind again
         if prelude.external

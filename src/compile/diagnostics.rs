@@ -152,28 +152,41 @@ impl Compiler {
             return;
         }
         let source = span.as_str(&self.asm.inputs, str::to_owned);
-        let mut sections = source.split(',').peekable();
-        let mut section_span = span.clone();
-        while let Some(section) = sections.next() {
-            let len = section.chars().count();
-            section_span.end = section_span.start;
-            section_span.end.byte_pos += section.len() as u32;
-            section_span.end.char_pos += len as u32;
-            section_span.end.col += len as u16;
-            if section_span.start != span.start
-                && len < if sections.peek().is_some() { 2 } else { 3 }
-            {
-                self.emit_diagnostic(
-                    format!("Number section `{section}` is too short"),
-                    DiagnosticKind::Style,
-                    section_span,
-                );
-                break;
+        let (whole, frac) = source.split_once('.').unwrap_or((&source, ""));
+        for (part, fractional) in [(whole, false), (frac, true)] {
+            if !part.contains(',') {
+                continue;
             }
-            section_span.start = section_span.end;
-            section_span.start.byte_pos += 1;
-            section_span.start.char_pos += 1;
-            section_span.start.col += 1;
+            let mut sections = part.split(',').peekable();
+            let mut section_span = span.clone();
+            if fractional {
+                for c in whole.chars().chain(once('.')) {
+                    section_span.start += c;
+                }
+            }
+            while let Some(section) = sections.next() {
+                let len = section.chars().count();
+                section_span.end = section_span.start;
+                for c in section.chars() {
+                    section_span.end += c;
+                }
+                let too_short = if fractional {
+                    sections.peek().is_some() && len < 2
+                } else {
+                    section_span.start != span.start
+                        && len < if sections.peek().is_some() { 2 } else { 3 }
+                };
+                if too_short {
+                    self.emit_diagnostic(
+                        format!("Number section `{section}` is too short"),
+                        DiagnosticKind::Style,
+                        section_span,
+                    );
+                    return;
+                }
+                section_span.start = section_span.end;
+                section_span.start += ',';
+            }
         }
     }
     pub(super) fn validate_binding_name(&mut self, name: &str, span: &CodeSpan) {

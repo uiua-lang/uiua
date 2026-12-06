@@ -4,7 +4,7 @@ use std::{
     error::Error,
     fmt,
     hash::Hash,
-    ops::Range,
+    ops::{Add, AddAssign, Range},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -138,6 +138,22 @@ pub struct Loc {
     pub col: u16,
     pub byte_pos: u32,
     pub char_pos: u32,
+}
+
+impl AddAssign<char> for Loc {
+    fn add_assign(&mut self, c: char) {
+        self.col += 1;
+        self.char_pos += 1;
+        self.byte_pos += c.len_utf8() as u32;
+    }
+}
+
+impl Add<char> for Loc {
+    type Output = Self;
+    fn add(mut self, c: char) -> Self::Output {
+        self += c;
+        self
+    }
 }
 
 impl fmt::Display for Loc {

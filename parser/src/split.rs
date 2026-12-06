@@ -4,7 +4,7 @@ use std::{borrow::Cow, collections::HashMap, fmt, sync::LazyLock};
 
 use enum_iterator::Sequence;
 
-use crate::{Complex, SysOp, ast::NumWord};
+use crate::{Complex, SysOp, ast::NumWord, custom::CustomGlyph};
 
 use super::Primitive;
 
@@ -101,6 +101,8 @@ pub enum PrimComponent {
     Char,
     /// Basis vector e
     E,
+    /// Custom glyph
+    CustomGlyph(CustomGlyph),
 }
 
 impl From<Primitive> for PrimComponent {
@@ -140,6 +142,7 @@ impl PrimComponent {
             PrimComponent::Bool => "𝔹",
             PrimComponent::Char => "𝕌",
             PrimComponent::E => "e",
+            PrimComponent::CustomGlyph(g) => g.glyph_str(),
         })
     }
     /// Try to parse a component from a name prefix
@@ -371,6 +374,7 @@ impl Primitive {
                 (i, Backward),
                 (ch, Mul)
             ),
+            alias!((fir, First), (eve, Evert), (row, Rows)),
         ]
     }
     /// Look up a multi-alias from [`Self::multi_aliases`]
@@ -463,6 +467,12 @@ pub fn split_name(name: &str) -> Option<Vec<(PrimComponent, &str)>> {
                 // Aliases
                 if let Some(ps) = Primitive::get_multi_alias(sub_name) {
                     prims.extend(ps.iter().map(|(p, s)| (*p, *s)));
+                    start += len;
+                    continue 'outer;
+                }
+                // Custom glyphs
+                if let Some(cg) = CustomGlyph::from_format_name(name) {
+                    prims.push((PrimComponent::CustomGlyph(cg), name));
                     start += len;
                     continue 'outer;
                 }
@@ -561,6 +571,12 @@ pub fn split_name(name: &str) -> Option<Vec<(PrimComponent, &str)>> {
                             continue 'outer;
                         }
                     }
+                }
+                // Custom glyphs
+                if let Some(cg) = CustomGlyph::from_format_name(name) {
+                    prims.push((PrimComponent::CustomGlyph(cg), name));
+                    end -= len;
+                    continue 'outer;
                 }
             }
             break;

@@ -15,6 +15,7 @@ use crate::{
     BindingCounts, Complex, Ident, Inputs, NumComponent, NumericSubscript, Primitive, Signature,
     SubscriptNumber,
     ast::*,
+    custom::CustomGlyph,
     lex::{AsciiToken::*, Token::*, *},
 };
 
@@ -1992,6 +1993,14 @@ fn split_word(word: Sp<Word>) -> Sp<Word> {
 
 /// Get the number of modifier arguments implied by an identifier
 pub fn ident_modifier_args(ident: &str) -> usize {
+    let mut chars = ident.chars();
+    if let Some(c) = chars.next()
+        && chars.next().is_none()
+        && let Some(cg) = CustomGlyph::from_char(c)
+        && let Some(margs) = cg.modifier_args()
+    {
+        return margs;
+    }
     let mut count: usize = 0;
     let mut prefix = ident;
     while let Some((pre, this_count)) = prefix

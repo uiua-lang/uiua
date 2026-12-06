@@ -2,6 +2,7 @@
 
 # 0.20 - 202?-??-??
 
+- Inline data functions
 - Sided `reshape`
 - `reshape` with multiple `infinity`s
 - Maps rework

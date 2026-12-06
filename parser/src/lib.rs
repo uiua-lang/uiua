@@ -2,6 +2,7 @@
 
 pub mod ast;
 mod complex;
+mod custom;
 mod defs;
 mod error;
 pub mod ga;

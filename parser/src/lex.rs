@@ -19,6 +19,8 @@ use crate::{
     Ident, Inputs, NumericSubscript, PrimComponent, Primitive, SidedSubscript, SubSide, Subscript,
     SubscriptNumber, SubscriptToken, WILDCARD_CHAR,
     ast::{self, BasedInt, IntBase},
+    custom::CustomGlyph,
+    parse::ident_modifier_args,
     split_name,
 };
 
@@ -1493,6 +1495,7 @@ impl<'a> Lexer<'a> {
                                 PrimComponent::OpenCurly => OpenCurly.into(),
                                 PrimComponent::CloseCurly => CloseCurly.into(),
                                 PrimComponent::Infinity => Glyph(Primitive::Infinity),
+                                PrimComponent::CustomGlyph(cg) => Ident(cg.glyph_str().into()),
                                 comp => Ident(comp.name().into()),
                             };
                             self.tokens.push(self.make_span(start, end).sp(tok));
@@ -2035,7 +2038,10 @@ pub(crate) fn canonicalize_ident(ident: &str) -> Ident {
 /// Rewrite the identifier with the same number of exclamation points
 /// using double and single exclamation point characters as needed
 fn canonicalize_exclams(ident: &str) -> Ident {
-    let num_margs = crate::parse::ident_modifier_args(ident);
+    if CustomGlyph::all().any(|cg| cg.glyph_str() == ident) {
+        return ident.into();
+    }
+    let num_margs = ident_modifier_args(ident);
     place_exclams(ident, num_margs)
 }
 

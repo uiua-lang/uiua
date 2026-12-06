@@ -30,6 +30,7 @@ This version is not yet released. If you are reading this on the website, then t
 - Add [`nan`](https://uiua.org/docs/nan) constant
   - Unlike the `NaN` constant, this syntactically binds with `¯` and cannot be shadowed
   - `NaN` has been deprecated
+- Deprecate experimental `quote`
 ### Interpreter
 - Add `uiua new` command for creating a new Uiua project
   - `--lib` option to make a `lib.ua` instead of a `main.ua`

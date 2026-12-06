@@ -305,14 +305,8 @@ impl Primitive {
                 )
             },
             Each => || format!("use {} instead", Rows.format()),
-            Unique => || format!("use {Occurrences}₁"),
-            // Complex => || {
-            //     format!(
-            //         "use +×ᵢ or {}{} (written as `comp` or `mv,i`) instead",
-            //         Multivector,
-            //         SubscriptNumber::I
-            //     )
-            // },
+            Unique => || format!("use {Occurrences}₁ instead"),
+            Quote => || "use a code macro instead".into(),
             _ => return None,
         })
     }

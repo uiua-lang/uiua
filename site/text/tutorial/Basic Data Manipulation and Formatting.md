@@ -36,7 +36,7 @@ Outputs generated on the same line will appear on the same line in output.
 6 × 7 8 9
 ```
 
-Because functions always take the same number of arguments, we can actually rearrange associative operations like [add]() or [multiply]().
+Because each function has a fixed number of arguments, we can actually rearrange associative operations like [add]() or [multiply]().
 
 ```uiua
 + 2 + 3 5

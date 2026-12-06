@@ -256,9 +256,9 @@ pub fn Documentation() -> impl IntoView {
         <Hd id="ignore"><code>"# Ignore!"</code></Hd>
 
         <p>"The Uiua compiler tells you if you are doing something that can be done in a simpler way or if there is a better code style you could be using via "<em>"diagnostics"</em></p>
-        <Editor example="F ← ¬> 2 3\n♭₁ [1_2 3_4]"/> // Should fail
+        <Editor example="F ← ¬>\n♭₁ [1_2 3_4]"/> // Should fail
         <p><code>"Style"</code>" and "<code>"Advice"</code>" diagnostics are always suppressed in macros, but if you would like to suppress them elsewhere, you can use the "<code>"# Ignore!"</code>" sematic comment. It disables"<code>"Style"</code>" and "<code>"Advice"</code>" diagnostics in the function below or on the same line."</p>
-        <Editor example="# Ignore!\nF ← ¬> 2 3\n♭₁ [1_2 3_4] # Ignore!"/>
+        <Editor example="# Ignore!\nF ← ¬>\n♭₁ [1_2 3_4] # Ignore!"/>
         <p><code>"Warning"</code>" diagnostics cannot be suppressed."</p>
         <Editor example="0x100000000000001 # Ignore!"/> // Should fail
         <p>"Long-line diagnostics cannot be suppressed."</p>

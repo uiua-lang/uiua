@@ -307,6 +307,8 @@ impl Primitive {
             ),
             alias!((s, Un), (huf, Sort)),
             alias!((sh, Un), (uffle, Sort)),
+            alias!((sel, Select), (fir, First)),
+            alias!((sel, Select), (fst, First)),
             alias!((sel, Select), (first, First)),
             alias!((l, Un), (og, Exp)),
             alias!((wi, Stencil), (n, Identity)),

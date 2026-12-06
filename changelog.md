@@ -37,6 +37,7 @@ This version is not yet released. If you are reading this on the website, then t
 - The pretty printer now shows simple box lists using `{}`s and spaces instead of box drawing characters.
   - This make reading simple box arrays much easier
 - Add aliases `sum`, `prod`, `csc`, `sec`, `cot`, and `avg`
+- LSP now links git import urls to the repo page
 - Lots of optimizations
   - `≡◇⧻`
   - [`rows ≡`](https://uiua.org/docs/rows) fast paths for `°¤`, `°□`, `⍏`, `⍖`, `≍`, and missing monadic pervasive functions

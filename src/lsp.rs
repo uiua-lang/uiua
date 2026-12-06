@@ -1073,6 +1073,10 @@ mod server {
                     definition_provider: Some(OneOf::Left(true)),
                     declaration_provider: Some(DeclarationCapability::Simple(true)),
                     references_provider: Some(OneOf::Left(true)),
+                    document_link_provider: Some(DocumentLinkOptions {
+                        resolve_provider: Some(false),
+                        work_done_progress_options: WorkDoneProgressOptions::default(),
+                    }),
                     diagnostic_provider: Some(DiagnosticServerCapabilities::Options(
                         DiagnosticOptions {
                             inter_file_dependencies: true,
@@ -1104,6 +1108,35 @@ mod server {
             let path = uri_path(&params.text_document.uri);
             let doc = LspDoc::new(&path, params.content_changes[0].text.clone());
             self.docs.insert(params.text_document.uri, doc.into());
+        }
+
+        async fn document_link(
+            &self,
+            params: DocumentLinkParams,
+        ) -> Result<Option<Vec<DocumentLink>>> {
+            let Some(doc) = self.doc(&params.text_document.uri) else {
+                return Ok(None);
+            };
+            let path = uri_path(&params.text_document.uri);
+            let mut links = Vec::new();
+            for (span, src) in &doc.code_meta.import_srcs {
+                if span.src != path {
+                    continue;
+                }
+                let ImportSrc::Git(url) = src else {
+                    continue;
+                };
+                let Ok(target) = Url::parse(url) else {
+                    continue;
+                };
+                links.push(DocumentLink {
+                    range: uiua_span_to_lsp(span, &doc.asm.inputs),
+                    target: Some(target),
+                    tooltip: Some("Open Git repository".into()),
+                    data: None,
+                });
+            }
+            Ok(Some(links))
         }
 
         async fn hover(&self, params: HoverParams) -> Result<Option<Hover>> {

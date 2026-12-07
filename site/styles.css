@@ -1060,6 +1060,7 @@ option,
     padding: 0.25rem 0.5rem;
     display: flex;
     flex-wrap: wrap;
+    flex-wrap: wrap balance;
     justify-content: space-between;
     align-items: baseline;
     grid-area: glyphs;

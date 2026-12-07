@@ -474,10 +474,12 @@ impl Compiler {
             (modified.modifier.value).subscript_margs(subscript.as_ref().map(|s| &s.value));
         if op_count < required_ops {
             // Warn about not enough args
-            if !matches!(
-                modified.modifier.value,
-                Modifier::Primitive(Primitive::Dip | Primitive::Gap)
-            ) {
+            let warn_not_enough = match &modified.modifier.value {
+                Modifier::Primitive(Primitive::Dip | Primitive::Gap) => false,
+                Modifier::Macro(mac) => mac.caret_span.is_none(),
+                _ => true,
+            };
+            if warn_not_enough {
                 let message = if op_count == 0 {
                     if required_ops == 1 {
                         format!("{} should be passed an operand", modified.modifier.value)

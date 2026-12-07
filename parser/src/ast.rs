@@ -327,7 +327,7 @@ pub struct Comments {
 pub struct InlineMacro {
     /// The function
     pub func: Sp<Func>,
-    /// The span of a `^` that makes this an array macro
+    /// The span of a `^` that makes this a code macro
     pub caret_span: Option<CodeSpan>,
     /// The identifier, which consists of only exclamation marks
     pub ident: Sp<Ident>,
@@ -819,13 +819,20 @@ impl fmt::Display for Modifier {
         match self {
             Modifier::Primitive(prim) => prim.format().fmt(f),
             Modifier::Ref(refer) => write!(f, "{refer}"),
-            Modifier::Macro(mac) => match ident_modifier_args(&mac.ident.value) {
-                0 | 1 => write!(f, "monadic inline macro"),
-                2 => write!(f, "dyadic inline macro"),
-                3 => write!(f, "triadic inline macro"),
-                4 => write!(f, "tetradic inline macro"),
-                _ => write!(f, "inline macro"),
-            },
+            Modifier::Macro(mac) => {
+                let kind = if mac.caret_span.is_some() {
+                    "code"
+                } else {
+                    "index"
+                };
+                match ident_modifier_args(&mac.ident.value) {
+                    0 | 1 => write!(f, "monadic inline {kind} macro"),
+                    2 => write!(f, "dyadic inline {kind} macro"),
+                    3 => write!(f, "triadic inline {kind} macro"),
+                    4 => write!(f, "tetradic inline {kind} macro"),
+                    _ => write!(f, "inline {kind} macro"),
+                }
+            }
         }
     }
 }

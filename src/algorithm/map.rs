@@ -385,6 +385,9 @@ impl Value {
     }
     /// Remove a key-value pair from a map array
     pub fn remove(&mut self, key: Value, env: &Uiua) -> UiuaResult {
+        if self.rank() == 0 {
+            return Err(env.error("Cannot remove from a mapling"));
+        }
         if let Some(keys) = self.meta.map_keys.as_ref()
             && key.rank() == keys.keys.rank()
             && key.type_id() == keys.keys.type_id()

@@ -237,3 +237,5 @@ Fₙ ← ^n
   X ← 0
 └─╴
 M.F₂
+
+remove⟜˙map0

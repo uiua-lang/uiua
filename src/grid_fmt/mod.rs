@@ -271,7 +271,8 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
 
             // SoA (struct-of-arrays)
             let mut is_soa = false;
-            if let Some(rows) = T::soa_rows(self)
+            if !self.is_map()
+                && let Some(rows) = T::soa_rows(self)
                 && !rows.iter().any(|(_, val)| val.is_map())
             {
                 is_soa = true;
@@ -339,7 +340,14 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
 
             let is_mapling = self.is_map() && self.rank() == 0;
             if !is_mapling {
-                if should_outline::<T>(&params, self.rank()) {
+                if should_outline::<T>(&params, self.rank())
+                    && !(params.label
+                        && self.meta.label.is_some()
+                        && self.rank() == 1
+                        && params.parent_rank == 0
+                        && params.max_boxed_rank > 0
+                        && !T::COMPRESS_LIST_GRID)
+                {
                     outlined = true;
                     let list_brackets = if is_summary || self.is_map() {
                         ('[', ']')

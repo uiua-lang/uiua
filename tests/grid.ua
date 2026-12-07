@@ -140,6 +140,11 @@ $     100.5   → 100
 $                   ╯
 ⍤Snapshot map [10000.125 10.25 100.5] [1 10 100]
 
+$ ┌─
+$   0 → □Num: 1
+$               ┘
+⍤Snapshot insert 0 □$Num[1] []
+
 # Basic nontrivial SoA
 $ ┌─
 $   foo │bar

@@ -36,6 +36,8 @@ This version is not yet released. If you are reading this on the website, then t
   - `--lib` option to make a `lib.ua` instead of a `main.ua`
   - `--git` option to initialize a Git repo and `.gitignore`
   - These options have also been added to `uiua init`
+- Add `uiua clip` command for formatting snippets of Uiua code and copying them to the clipboard.
+  - This makes it easy to make Uiua format code outside the pad or your editor.
 - The pretty printer now shows simple box lists using `{}`s and spaces instead of box drawing characters.
   - This make reading simple box arrays much easier
 - Add aliases `sum`, `prod`, `csc`, `sec`, `cot`, and `avg`

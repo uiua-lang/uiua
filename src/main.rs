@@ -481,6 +481,8 @@ fn main() {
         Some(Comm::Doc { name }) => doc(&name),
         Some(Comm::Check { path }) => check(path).unwrap_or_else(uiua_fail),
         Some(Comm::Find { path, text, raw }) => find(path, text, raw).unwrap_or_else(uiua_fail),
+        #[cfg(feature = "clipboard")]
+        Some(Comm::Clip { code, quiet, raw }) => clip(code, quiet, raw).unwrap_or_else(fail),
         None => {
             set_use_window(app.window);
             let res = match working_file_path() {
@@ -951,6 +953,15 @@ enum Comm {
         text: String,
         #[clap(short = 'p', long, help = "The path to search")]
         path: Option<PathBuf>,
+        #[clap(long, help = "Disable color and other formatting")]
+        raw: bool,
+    },
+    #[cfg(feature = "clipboard")]
+    #[clap(about = "Format some Uiua code and copy it to the clipboard")]
+    Clip {
+        code: String,
+        #[clap(short = 'q', long, help = "Don't print the formatted code")]
+        quiet: bool,
         #[clap(long, help = "Disable color and other formatting")]
         raw: bool,
     },
@@ -1597,6 +1608,29 @@ fn find(path: Option<PathBuf>, text: String, raw: bool) -> UiuaResult {
             println!("{}", line[pos + len..].bright_black());
         }
     }
+    Ok(())
+}
+
+#[cfg(feature = "clipboard")]
+fn clip(code: String, quiet: bool, raw: bool) -> Result<(), Box<dyn Error>> {
+    if raw {
+        colored::control::set_override(false);
+    }
+    let formatted = format_str(
+        &code,
+        &FormatConfig {
+            trailing_newline: false,
+            ..Default::default()
+        },
+    )
+    .map_err(|e| e.report().to_string())?
+    .output;
+    let mut cl = arboard::Clipboard::new()?;
+    cl.set_text(&formatted)?;
+    if !quiet {
+        eprintln!("Copied:\n{}", color_code(&formatted, &Compiler::new()))
+    }
+    std::thread::sleep(Duration::from_millis(12));
     Ok(())
 }
 

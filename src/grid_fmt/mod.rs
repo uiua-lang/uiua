@@ -205,8 +205,6 @@ impl GridFmt for Boxed {
 
 impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
-        let mut metagrid: Option<Metagrid> = None;
-        let mut map_key_align: Option<ElemAlign> = None;
         // println!(
         //     "shape: {}, box lines: {}, parent rank: {}, max boxed rank: {}, max boxed len: {}",
         //     self.shape,
@@ -239,8 +237,12 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             row.push(right);
             Grid::from_utf32(row)
         } else {
-            // Hashmap
-            if let Some(keys) = &self.meta.map_keys {
+            let mut map_key_align: Option<ElemAlign> = None;
+            let is_summary = requires_summary::<T>(&self.shape);
+            let mut is_soa = false;
+
+            let metagrid = if let Some(keys) = &self.meta.map_keys {
+                // Hashmap
                 map_key_align = Some(match &keys.keys {
                     Value::Num(_) => f64::ALIGNMENT,
                     Value::Byte(_) => u8::ALIGNMENT,
@@ -250,7 +252,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                     #[cfg(feature = "ga")]
                     Value::Mv(_) => crate::Multivector::ALIGNMENT,
                 });
-                let metagrid = metagrid.get_or_insert_with(Metagrid::new);
+                let mut metagrid = Metagrid::new();
                 for (key, value) in self.map_kv() {
                     let key = key.fmt_grid(params);
                     let arrow = Grid::from_utf8(" → ");
@@ -265,18 +267,16 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                     let mut value_row_shape = self.shape.clone();
                     value_row_shape.make_row();
                     row.extend(shape_row(&value_row_shape, self.domain_symbol()));
-                    *metagrid = Metagrid::from_scalar(Grid::from_utf32(row));
+                    metagrid = Metagrid::from_scalar(Grid::from_utf32(row));
                 }
-            }
-
-            // SoA (struct-of-arrays)
-            let mut is_soa = false;
-            if !self.is_map()
+                metagrid
+            } else if !self.is_map()
                 && let Some(rows) = T::soa_rows(self)
                 && !rows.iter().any(|(_, val)| val.is_map())
             {
+                // SoA (struct-of-arrays)
                 is_soa = true;
-                let metagrid = metagrid.get_or_insert_with(Metagrid::new);
+                let mut metagrid = Metagrid::new();
                 let mut labels_row = Vec::with_capacity(rows.len());
                 for (label, _) in &rows {
                     labels_row.push(Grid::from_utf8(label));
@@ -294,12 +294,9 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                     }
                     metagrid.push(metarow);
                 }
-            }
-
-            let is_summary = requires_summary::<T>(&self.shape);
-
-            // Default array formatting
-            let metagrid = metagrid.unwrap_or_else(|| {
+                metagrid
+            } else {
+                // Default array formatting
                 let rank = self.rank();
                 let params = GridFmtParams {
                     parent_rank: rank,
@@ -320,7 +317,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                     add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
                 }
                 metagrid
-            });
+            };
 
             let main_align = if is_summary {
                 ElemAlign::Center
@@ -655,7 +652,7 @@ fn fmt_array<T: ArrayValue>(
 /// This is accomplished by recursively arranging the sub-arrays,
 /// then combining the resulting grids either horizontally or vertically
 /// depending on the rank of the current recursion level.
-fn arrange_2d<T: Clone>(cells: &mut impl ExactSizeIterator<Item = T>, shape: &[usize]) -> Grid<T> {
+fn arrange_2d<T: Clone>(cells: &mut impl Iterator<Item = T>, shape: &[usize]) -> Grid<T> {
     match *shape {
         [] => return Grid::from_scalar(cells.next().unwrap()),
         [len] => return Grid::from_row(cells.take(len).collect()),

@@ -215,34 +215,17 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
         // );
         let mut outlined = false;
         let mut grid = if let Some(pointer) = self.meta.pointer.as_ref() {
-            let mut ffi_type = pointer.ty.to_string();
-            if ffi_type.len() > 20 {
-                ffi_type = "{…}".to_string();
-            }
-            let s = format!("0x{:x}: {}", pointer.ptr, ffi_type);
-            Grid::from_utf8(&s)
+            fmt_ffi(pointer)
         } else if self.rank() == 0 && !self.is_map() {
-            // Scalar
-            let params = GridFmtParams {
-                parent_rank: self.rank(),
-                ..params
-            };
-            self.data[0].fmt_grid(params)
+            fmt_scalar(&self.data[0], params, self.rank())
         } else if self.shape == [0] && !self.is_map() {
-            // Empty list
-            let (left, right) = T::GRID_FMT_DELIMS;
-            let inner = T::EMPTY_LIST_INNER;
-            let mut row = vec![left];
-            row.extend(inner.chars());
-            row.push(right);
-            Grid::from_utf32(row)
+            fmt_empty_list::<T>()
         } else {
             let mut map_key_align: Option<ElemAlign> = None;
             let is_summary = requires_summary::<T>(&self.shape);
             let mut is_soa = false;
 
             let metagrid = if let Some(keys) = &self.meta.map_keys {
-                // Hashmap
                 map_key_align = Some(match &keys.keys {
                     Value::Num(_) => f64::ALIGNMENT,
                     Value::Byte(_) => u8::ALIGNMENT,
@@ -252,49 +235,17 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                     #[cfg(feature = "ga")]
                     Value::Mv(_) => crate::Multivector::ALIGNMENT,
                 });
-                let mut metagrid = Metagrid::new();
-                for (key, value) in self.map_kv() {
-                    let key = key.fmt_grid(params);
-                    let arrow = Grid::from_utf8(" → ");
-                    let value = value.fmt_grid(params);
-                    metagrid.push(vec![key, arrow, value]);
-                }
+                let metagrid = fmt_map(self, params);
                 if metagrid.is_empty() {
-                    let mut keys_row_shape = keys.keys.shape.clone();
-                    keys_row_shape.make_row();
-                    let mut row = shape_row(&keys_row_shape, keys.keys.domain_symbol());
-                    row.extend([' ', '→', ' ']);
-                    let mut value_row_shape = self.shape.clone();
-                    value_row_shape.make_row();
-                    row.extend(shape_row(&value_row_shape, self.domain_symbol()));
-                    metagrid = Metagrid::from_scalar(Grid::from_utf32(row));
+                    fmt_empty_map(self, keys)
+                } else {
+                    metagrid
                 }
-                metagrid
-            } else if !self.is_map()
-                && let Some(rows) = T::soa_rows(self)
+            } else if let Some(rows) = T::soa_rows(self)
                 && !rows.iter().any(|(_, val)| val.is_map())
             {
-                // SoA (struct-of-arrays)
                 is_soa = true;
-                let mut metagrid = Metagrid::new();
-                let mut labels_row = Vec::with_capacity(rows.len());
-                for (label, _) in &rows {
-                    labels_row.push(Grid::from_utf8(label));
-                }
-                metagrid.push(labels_row);
-                let row_params = GridFmtParams {
-                    label: true,
-                    soa_row: true,
-                    ..Default::default()
-                };
-                for i in 0..rows[0].1.row_count() {
-                    let mut metarow = Vec::with_capacity(rows.len());
-                    for (_, val) in &rows {
-                        metarow.push(val.row(i).fmt_grid(row_params));
-                    }
-                    metagrid.push(metarow);
-                }
-                metagrid
+                fmt_soa(&rows)
             } else {
                 // Default array formatting
                 let rank = self.rank();
@@ -673,6 +624,76 @@ fn arrange_2d<T: Clone>(cells: &mut impl Iterator<Item = T>, shape: &[usize]) ->
         }
     }
 
+    metagrid
+}
+
+fn fmt_ffi(pointer: &crate::MetaPtr) -> Grid {
+    let mut ffi_type = pointer.ty.to_string();
+    if ffi_type.len() > 20 {
+        ffi_type = "{…}".to_string();
+    }
+    let s = format!("0x{:x}: {}", pointer.ptr, ffi_type);
+    Grid::from_utf8(&s)
+}
+
+fn fmt_scalar<T: GridFmt>(value: &T, mut params: GridFmtParams, parent_rank: usize) -> Grid {
+    params.parent_rank = parent_rank;
+    value.fmt_grid(params)
+}
+
+fn fmt_empty_list<T: GridFmt>() -> Grid {
+    let (left, right) = T::GRID_FMT_DELIMS;
+    let inner = T::EMPTY_LIST_INNER;
+    let mut row = vec![left];
+    row.extend(inner.chars());
+    row.push(right);
+    Grid::from_utf32(row)
+}
+
+fn fmt_map<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Metagrid {
+    let mut metagrid = Metagrid::new();
+    for (key, value) in array.map_kv() {
+        let key = key.fmt_grid(params);
+        let arrow = Grid::from_utf8(" → ");
+        let value = value.fmt_grid(params);
+        metagrid.push(vec![key, arrow, value]);
+    }
+    metagrid
+}
+
+fn fmt_empty_map<T: ArrayValue>(
+    array: &Array<T>,
+    keys: &crate::algorithm::map::MapKeys,
+) -> Metagrid {
+    let mut keys_row_shape = keys.keys.shape.clone();
+    keys_row_shape.make_row();
+    let mut row = shape_row(&keys_row_shape, keys.keys.domain_symbol());
+    row.extend([' ', '→', ' ']);
+    let mut value_row_shape = array.shape.clone();
+    value_row_shape.make_row();
+    row.extend(shape_row(&value_row_shape, array.domain_symbol()));
+    Metagrid::from_scalar(Grid::from_utf32(row))
+}
+
+fn fmt_soa(rows: &[(&EcoString, &Value)]) -> Metagrid {
+    let mut metagrid = Metagrid::new();
+    let mut labels_row = Vec::with_capacity(rows.len());
+    for (label, _) in rows {
+        labels_row.push(Grid::from_utf8(label));
+    }
+    metagrid.push(labels_row);
+    let row_params = GridFmtParams {
+        label: true,
+        soa_row: true,
+        ..Default::default()
+    };
+    for i in 0..rows[0].1.row_count() {
+        let mut metarow = Vec::with_capacity(rows.len());
+        for (_, val) in rows {
+            metarow.push(val.row(i).fmt_grid(row_params));
+        }
+        metagrid.push(metarow);
+    }
     metagrid
 }
 

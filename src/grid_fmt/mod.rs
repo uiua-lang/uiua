@@ -247,27 +247,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                 is_soa = true;
                 fmt_soa(&rows)
             } else {
-                // Default array formatting
-                let rank = self.rank();
-                let params = GridFmtParams {
-                    parent_rank: rank,
-                    ..params
-                };
-
-                let mut layout_shape = Cow::Borrowed(&self.shape);
-                if !T::LIST_SAME_LINE && rank == 1 {
-                    // Rank-1 arrays of multivectors are arranged as if they have shape [n 1].
-                    layout_shape.to_mut().push(1);
-                } else if T::COMPRESS_LIST_GRID && rank >= 1 {
-                    // Rank-1+ arrays of text are arranged with rank-1 subarrays "compressed" into strings.
-                    layout_shape.to_mut()[rank - 1] = 1;
-                }
-
-                let mut metagrid = fmt_array(self, &layout_shape, params);
-                if !is_summary && (!T::BOX_LINES || (rank == 1 && !params.multiline)) {
-                    add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
-                }
-                metagrid
+                fmt_array(self, params)
             };
 
             let main_align = if is_summary {
@@ -543,22 +523,30 @@ fn value_requires_summary(val: &Value) -> bool {
 
 /// Transform the data and shape of a Uiua array into a 2x2-dimensional Metagrid of text.
 /// For the standard formatting style, this function is responsible for:
-///  - deciding whether to use a summary
+///  - deciding whether the datatype and rank call for a "pseudo-shape" that differs slightly from the actual shape
+///  - making a summary, if appropriate
 ///  - iterating over the array's contents and formatting each scalar into a Grid
 ///  - reshaping the N-dimensional collection of formatted values into a 2-dimensional (meta)grid
-fn fmt_array<T: ArrayValue>(
-    array: &Array<T>,
-    layout_shape: &[usize],
-    params: GridFmtParams,
-) -> Metagrid {
+///  - Adding whitespace to separate elements, if appropriate
+fn fmt_array<T: ArrayValue>(array: &Array<T>, mut params: GridFmtParams) -> Metagrid {
     let data = &array.data;
     let shape = &array.shape;
+
+    let rank = array.rank();
+    params.parent_rank = rank;
+
+    let mut layout_shape = Cow::Borrowed(shape);
+    if !T::LIST_SAME_LINE && rank == 1 {
+        // Rank-1 arrays of multivectors are arranged as if they have shape [n 1].
+        layout_shape.to_mut().push(1);
+    } else if T::COMPRESS_LIST_GRID && rank >= 1 {
+        // Rank-1+ arrays of text are arranged with rank-1 subarrays "compressed" into strings.
+        layout_shape.to_mut()[rank - 1] = 1;
+    }
 
     if data.is_empty() {
         return Metagrid::from_scalar(Grid::from_utf32(shape_row(shape, T::SYMBOL)));
     }
-
-    let rank = shape.len();
 
     if requires_summary::<T>(shape)
         && let Some(summary) = T::summarize(data)
@@ -581,11 +569,16 @@ fn fmt_array<T: ArrayValue>(
     assert_eq!(cells.len(), layout_shape.iter().product::<usize>());
 
     let mut iter = cells.into_iter();
-    let metagrid = arrange_2d(&mut iter, layout_shape);
+    let mut metagrid = arrange_2d(&mut iter, &layout_shape);
     assert!(
         iter.next().is_none(),
         "arrange_2d did not consume entire iterator"
     );
+
+    if !T::BOX_LINES || (rank == 1 && !params.multiline) {
+        add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
+    }
+
     metagrid
 }
 

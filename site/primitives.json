@@ -1251,7 +1251,8 @@
     "modifier_args": 1,
     "class": "Comptime",
     "description": "Convert a string into code at compile time",
-    "experimental": true
+    "experimental": true,
+    "deprecated": true
   },
   "random": {
     "glyph": "⚂",

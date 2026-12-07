@@ -33,7 +33,7 @@ use crate::{
     ExactDoubleIterator, Function, FunctionId, FunctionOrigin, GitTarget, Ident, ImplPrimitive,
     IndexMacro, InputSrc, IntoInputSrc, IntoSysBackend, MvMode, Node, NumericSubscript,
     OTHER_SUBSCRIPT_NUMBERS, PrimClass, Primitive, Purity, RunMode, SUBSCRIPT_DIGITS,
-    SemanticComment, SidedSubscript, SigNode, Signature, Sp, Span, SubSide, Subscript,
+    SemanticComment, SidedSubscript, SigNode, Signature, Sp, Span, SubNumOrVar, SubSide, Subscript,
     SubscriptNumber, SubscriptToken, SysBackend, SysOp, Uiua, UiuaError, UiuaErrorKind, UiuaResult,
     VERSION, Value,
     algorithm::try_sig,
@@ -2209,7 +2209,7 @@ impl Compiler {
             match self.index_macro(
                 index_macro,
                 Vec::new(),
-                Some(n),
+                SubNumOrVar::Num(n),
                 name.clone(),
                 bind,
                 span.clone(),
@@ -2432,7 +2432,7 @@ impl Compiler {
         let scr = sub.script;
         let scr = scr.span.clone().sp(scr.value.map_num(|n| {
             n.map(|n| {
-                n.unwrap_or_else(|| {
+                n.to_num().unwrap_or_else(|| {
                     self.add_error(
                         scr.span,
                         "ₙ is not valid outside a custom subscript function",
@@ -2647,7 +2647,7 @@ impl Compiler {
                 match prim {
                     prim if prim.sig().is_some_and(|sig| sig == (2, 1))
                         && prim
-                            .subscript_sig(Some(&SubscriptToken::numeric(Some(2.into()))))
+                            .subscript_sig(Some(&SubscriptToken::numeric(2.into())))
                             .is_some_and(|sig| sig == (1, 1)) =>
                     {
                         Node::from_iter([

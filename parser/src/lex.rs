@@ -16,8 +16,8 @@ use serde_tuple::*;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
-    Ident, Inputs, NumericSubscript, PrimComponent, Primitive, SidedSubscript, SubSide, Subscript,
-    SubscriptNumber, SubscriptToken, WILDCARD_CHAR,
+    Ident, Inputs, NumericSubscript, PrimComponent, Primitive, SidedSubscript, SubNumOrVar,
+    SubSide, Subscript, SubscriptNumber, SubscriptToken, WILDCARD_CHAR,
     ast::{self, BasedInt, IntBase},
     split_name,
 };
@@ -1242,7 +1242,8 @@ impl<'a> Lexer<'a> {
                     };
                     match subscript {
                         Some(Subscript {
-                            num: Some(NumericSubscript::N(Some(SubscriptNumber::Int(num)))),
+                            num:
+                                Some(NumericSubscript::N(SubNumOrVar::Num(SubscriptNumber::Int(num)))),
                             side: None,
                         }) => {
                             let (m, before_last_2nd_chain) = read_chain(&mut self);
@@ -1672,18 +1673,18 @@ impl<'a> Lexer<'a> {
         can_parse_ascii: &mut bool,
         too_large: &mut bool,
         s: &mut EcoString,
-        num: &mut Option<Option<SubscriptNumber>>,
+        num: &mut Option<SubNumOrVar>,
         got_neg: bool,
         int_only: bool,
     ) {
-        if !matches!(num, None | Some(Some(SubscriptNumber::Int(_)))) {
+        if !matches!(num, None | Some(SubNumOrVar::Num(SubscriptNumber::Int(_)))) {
             return;
         }
         if !int_only && num.is_none() {
             for (ascii, glyph, val, allow_neg) in [
-                ("n", "ₙ", None, false),
-                ("i", "ᵢ", Some(SubscriptNumber::I), true),
-                ("r", "ᵣ", Some(SubscriptNumber::R), true),
+                ("n", "ₙ", SubNumOrVar::Var, false),
+                ("i", "ᵢ", SubNumOrVar::Num(SubscriptNumber::I), true),
+                ("r", "ᵣ", SubNumOrVar::Num(SubscriptNumber::R), true),
             ] {
                 if (!got_neg || allow_neg)
                     && (*can_parse_ascii && self.next_char_exact(ascii)
@@ -1700,8 +1701,8 @@ impl<'a> Lexer<'a> {
                 .flatten()
             {
                 let num = num
-                    .get_or_insert(Some(0.into()))
-                    .as_mut()
+                    .get_or_insert(0.into())
+                    .as_mut_num()
                     .unwrap()
                     .as_int_mut()
                     .unwrap();
@@ -1718,8 +1719,8 @@ impl<'a> Lexer<'a> {
                     .position(|&d| d == c.chars().next().unwrap())
                     .unwrap() as i32;
                 let num = num
-                    .get_or_insert(Some(0.into()))
-                    .as_mut()
+                    .get_or_insert(0.into())
+                    .as_mut_num()
                     .unwrap()
                     .as_int_mut()
                     .unwrap();
@@ -1743,14 +1744,14 @@ impl<'a> Lexer<'a> {
         let mut got_neg = false;
         let mut too_large = false;
         let mut can_parse_ascii = false;
-        let mut num: Option<Option<SubscriptNumber>> = None;
+        let mut num: Option<SubNumOrVar> = None;
         let mut side = None;
         let mut side_num = None;
         let mut n_str = EcoString::new();
         match init {
-            "ₙ" => num = Some(None),
-            "ᵢ" => num = Some(Some(SubscriptNumber::I)),
-            "ᵣ" => num = Some(Some(SubscriptNumber::R)),
+            "ₙ" => num = Some(SubNumOrVar::Var),
+            "ᵢ" => num = Some(SubNumOrVar::Num(SubscriptNumber::I)),
+            "ᵣ" => num = Some(SubNumOrVar::Num(SubscriptNumber::R)),
             "⌞" => side = Some(SubSide::Left),
             "⌟" => side = Some(SubSide::Right),
             "₋" => got_neg = true,
@@ -1760,7 +1761,7 @@ impl<'a> Lexer<'a> {
                     .position(|&d| d == c.chars().next().unwrap())
                     .map(|i| i as i32)
                     .unwrap();
-                num = Some(Some(n.into()));
+                num = Some(SubNumOrVar::Num(n.into()));
                 n_str.push_str(c);
             }
             _ => {}
@@ -1813,7 +1814,7 @@ impl<'a> Lexer<'a> {
             num: if too_large {
                 Some(NumericSubscript::TooLarge(n_str))
             } else if let Some(mut n) = num {
-                if got_neg && let Some(n) = &mut n {
+                if got_neg && let SubNumOrVar::Num(n) = &mut n {
                     *n = -*n;
                 }
                 Some(NumericSubscript::N(n))
@@ -1824,7 +1825,9 @@ impl<'a> Lexer<'a> {
             },
             side: side.map(|side| SidedSubscript {
                 side,
-                n: side_num.flatten().map(|n| n.as_int().unwrap_or(0) as usize),
+                n: side_num
+                    .and_then(SubNumOrVar::to_num)
+                    .map(|n| n.as_int().unwrap_or(0) as usize),
             }),
         }
     }
@@ -1832,7 +1835,9 @@ impl<'a> Lexer<'a> {
         let reset = self.loc;
         let sub = self.subscript("");
         if sub.side.is_none()
-            && let Some(n) = sub.n().flatten().and_then(|n| n.as_nat())
+            && let Some(n) = (sub.n())
+                .and_then(SubNumOrVar::to_num)
+                .and_then(|n| n.as_nat())
         {
             Some(n)
         } else {

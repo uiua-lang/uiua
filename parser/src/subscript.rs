@@ -138,7 +138,56 @@ impl From<i32> for SubscriptNumber {
     }
 }
 
-pub type NumericSubscriptToken = NumericSubscript<Option<SubscriptNumber>>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Option<SubscriptNumber>", into = "Option<SubscriptNumber>")]
+pub enum SubNumOrVar {
+    Num(SubscriptNumber),
+    Var,
+}
+
+impl From<i32> for SubNumOrVar {
+    fn from(num: i32) -> Self {
+        SubNumOrVar::Num(num.into())
+    }
+}
+
+impl From<SubscriptNumber> for SubNumOrVar {
+    fn from(num: SubscriptNumber) -> Self {
+        SubNumOrVar::Num(num)
+    }
+}
+
+impl From<Option<SubscriptNumber>> for SubNumOrVar {
+    fn from(num: Option<SubscriptNumber>) -> Self {
+        match num {
+            Some(num) => SubNumOrVar::Num(num),
+            None => SubNumOrVar::Var,
+        }
+    }
+}
+
+impl From<SubNumOrVar> for Option<SubscriptNumber> {
+    fn from(num: SubNumOrVar) -> Self {
+        num.to_num()
+    }
+}
+
+impl SubNumOrVar {
+    pub fn to_num(self) -> Option<SubscriptNumber> {
+        match self {
+            SubNumOrVar::Num(num) => Some(num),
+            SubNumOrVar::Var => None,
+        }
+    }
+    pub fn as_mut_num(&mut self) -> Option<&mut SubscriptNumber> {
+        match self {
+            SubNumOrVar::Num(num) => Some(num),
+            SubNumOrVar::Var => None,
+        }
+    }
+}
+
+pub type NumericSubscriptToken = NumericSubscript<SubNumOrVar>;
 
 impl<I> From<I> for NumericSubscript<I> {
     fn from(i: I) -> Self {
@@ -148,7 +197,7 @@ impl<I> From<I> for NumericSubscript<I> {
 
 impl From<i32> for NumericSubscriptToken {
     fn from(i: i32) -> Self {
-        NumericSubscript::N(Some(i.into()))
+        NumericSubscript::N(i.into())
     }
 }
 
@@ -160,7 +209,7 @@ impl From<i32> for NumericSubscript {
 
 impl From<Subscript> for SubscriptToken {
     fn from(sub: Subscript) -> Self {
-        sub.map_num(|n| n.map(Some))
+        sub.map_num(|n| n.map(Into::into))
     }
 }
 
@@ -279,13 +328,8 @@ impl fmt::Display for NumericSubscriptToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             NumericSubscript::NegOnly => write!(f, "₋"),
-            NumericSubscript::N(n) => {
-                if let Some(n) = n {
-                    n.fmt(f)
-                } else {
-                    write!(f, "ₙ")
-                }
-            }
+            NumericSubscript::N(SubNumOrVar::Num(n)) => n.fmt(f),
+            NumericSubscript::N(SubNumOrVar::Var) => write!(f, "ₙ"),
             NumericSubscript::TooLarge(s) => s.fmt(f),
         }
     }

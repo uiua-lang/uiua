@@ -6,7 +6,7 @@ use algebra::{derivative, integral};
 use invert::InversionError;
 use pre_eval::PreEvalMode;
 
-use crate::{algorithm::map::MapParam, grid_fmt::GridFmt};
+use crate::{SubNumOrVar, algorithm::map::MapParam, grid_fmt::GridFmt};
 
 const MAX_COMPTIME_DEPTH: usize = if cfg!(debug_assertions) { 5 } else { 20 };
 
@@ -1837,7 +1837,7 @@ impl Compiler {
                     }
                 }
             }
-            self.expand_index_macro(None, &mut words, operands, None, span.clone())?;
+            self.expand_index_macro(None, &mut words, operands, SubNumOrVar::Var, span.clone())?;
             // Compile
             let node = self.suppress_diagnostics(|comp| comp.words(words))?;
             // Add
@@ -1882,7 +1882,7 @@ impl Compiler {
         }
         let node = if let Some(mac) = self.asm.index_macros.get(&bind.index).cloned() {
             // Index macros
-            self.index_macro(mac, operands, None, r.name, bind, modifier_span)?
+            self.index_macro(mac, operands, SubNumOrVar::Var, r.name, bind, modifier_span)?
         } else if let Some(mac) = self.asm.code_macros.get(&bind.index).cloned() {
             // Code macros
             self.code_macro(Some(r.name.value), modifier_span, operands, mac)?
@@ -2020,7 +2020,7 @@ impl Compiler {
         &mut self,
         mut mac: IndexMacro,
         operands: Vec<Sp<Word>>,
-        subscript: Option<SubscriptNumber>,
+        subscript: SubNumOrVar,
         name: Sp<Ident>,
         bindex: Bind,
         ref_span: CodeSpan,
@@ -2269,7 +2269,7 @@ impl Compiler {
         name: Option<Ident>,
         macro_words: &mut Vec<Sp<Word>>,
         operands: Vec<Sp<Word>>,
-        subscript: Option<SubscriptNumber>,
+        subscript: SubNumOrVar,
         mut span: CodeSpan,
     ) -> UiuaResult<CodeSpan> {
         if let Some(last) = operands.last() {
@@ -2286,7 +2286,7 @@ impl Compiler {
         &self,
         words: &mut Vec<Sp<Word>>,
         initial: &[Sp<Word>],
-        subscript: Option<SubscriptNumber>,
+        subscript: SubNumOrVar,
     ) -> UiuaResult {
         let mut error = None;
         recurse_words_mut(words, &mut |word| match &mut word.value {
@@ -2306,17 +2306,17 @@ impl Compiler {
                 }
             }
             Word::PlaceholderN => {
-                if let Some(i) = subscript {
+                if let SubNumOrVar::Num(i) = subscript {
                     word.value = Word::Number(i.into(), i.to_string().replace('-', "¯"));
                 }
             }
             Word::Subscripted(sub) => {
-                if let Some(NumericSubscript::N(n @ None)) = &mut sub.script.value.num {
+                if let Some(NumericSubscript::N(n @ SubNumOrVar::Var)) = &mut sub.script.value.num {
                     *n = subscript;
                 }
             }
             Word::Ref(r, _) if r.name.value.contains('ₙ') => {
-                if let Some(n) = subscript {
+                if let SubNumOrVar::Num(n) = subscript {
                     r.name.value = (r.name.value.chars())
                         .map(|c| match c {
                             'ₙ' => n.to_string(),

@@ -6,7 +6,8 @@ use std::{
 use enum_iterator::{Sequence, all};
 
 use crate::{
-    AsciiToken, NumericSubscript, Primitive, Signature, Subscript, SubscriptNumber, SubscriptToken,
+    AsciiToken, NumericSubscript, Primitive, Signature, SubNumOrVar, Subscript, SubscriptNumber,
+    SubscriptToken,
 };
 
 /// Categories of primitives
@@ -235,7 +236,7 @@ impl Primitive {
         use Primitive::*;
         let sub = sub?;
         let n = match sub.num.as_ref()? {
-            NumericSubscript::N(Some(n)) => Some(*n),
+            NumericSubscript::N(SubNumOrVar::Num(n)) => Some(*n),
             _ => None,
         };
         Some(match (self, n) {

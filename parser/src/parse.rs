@@ -13,7 +13,7 @@ use ecow::EcoString;
 
 use crate::{
     BindingCounts, Complex, Ident, Inputs, NumComponent, NumericSubscript, Primitive, Signature,
-    SubscriptNumber,
+    SubNumOrVar, SubscriptNumber,
     ast::*,
     lex::{AsciiToken::*, Token::*, *},
 };
@@ -767,7 +767,8 @@ impl Parser<'_> {
         // Add subscript
         while let Some(sub) = self.next_token_map(Token::as_subscript) {
             let sub_s = &self.input[sub.span.byte_range()];
-            if (sub.value.n().flatten()).is_none_or(|n| !matches!(n, SubscriptNumber::Int(0)))
+            if (sub.value.n().and_then(SubNumOrVar::to_num))
+                .is_none_or(|n| !matches!(n, SubscriptNumber::Int(0)))
                 && (sub_s.starts_with(",0") || sub_s.starts_with('₀'))
             {
                 ident.value.push('₀')
@@ -1164,22 +1165,22 @@ impl Parser<'_> {
                             let s = n.to_string();
                             Word::Number(n.into(), s)
                         }
-                        NumericSubscript::N(Some(SubscriptNumber::Int(i))) => {
+                        NumericSubscript::N(SubNumOrVar::Num(SubscriptNumber::Int(i))) => {
                             Word::Number((i as f64).into(), i.to_string())
                         }
-                        NumericSubscript::N(Some(SubscriptNumber::I)) => {
+                        NumericSubscript::N(SubNumOrVar::Num(SubscriptNumber::I)) => {
                             Word::Number(Complex::I.into(), "i".into())
                         }
-                        NumericSubscript::N(Some(SubscriptNumber::NegI)) => {
+                        NumericSubscript::N(SubNumOrVar::Num(SubscriptNumber::NegI)) => {
                             Word::Number((-Complex::I).into(), "¯i".into())
                         }
-                        NumericSubscript::N(Some(SubscriptNumber::R)) => {
+                        NumericSubscript::N(SubNumOrVar::Num(SubscriptNumber::R)) => {
                             Word::Number(Complex::ONE.into(), "r".into())
                         }
-                        NumericSubscript::N(Some(SubscriptNumber::NegR)) => {
+                        NumericSubscript::N(SubNumOrVar::Num(SubscriptNumber::NegR)) => {
                             Word::Number((-Complex::ONE).into(), "¯r".into())
                         }
-                        NumericSubscript::N(None) => Word::PlaceholderN,
+                        NumericSubscript::N(SubNumOrVar::Var) => Word::PlaceholderN,
                     }
                 } else {
                     self.errors
@@ -2068,7 +2069,10 @@ pub fn has_subn(words: &[Sp<Word>]) -> bool {
                 return true;
             }
             Word::Subscripted(s)
-                if matches!(s.script.value.num, Some(NumericSubscript::N(None))) =>
+                if matches!(
+                    s.script.value.num,
+                    Some(NumericSubscript::N(SubNumOrVar::Var))
+                ) =>
             {
                 return true;
             }

@@ -19,7 +19,8 @@ use leptos::{
 };
 use leptos_router::{NavigateOptions, hooks::use_navigate};
 use uiua::{
-    PrimClass, PrimDoc, Primitive, Signature, Subscript, SubscriptToken, SysOp, Token, Value,
+    PrimClass, PrimDoc, Primitive, Signature, SubNumOrVar, Subscript, SubscriptToken, SysOp, Token,
+    Value,
     format::{FormatConfig, format_str},
     is_ident_char, lex,
     lsp::{BindingDocs, BindingDocsKind},
@@ -2794,7 +2795,7 @@ fn prim_sig_class(prim: Primitive, subscript: Option<&SubscriptToken>) -> &'stat
             if let Some(i) = subscript
                 .and_then(|s| s.num.as_ref())
                 .and_then(|n| n.i())
-                .flatten()
+                .and_then(SubNumOrVar::to_num)
                 .and_then(|n| n.as_int())
                 .filter(|&i| i != 0)
             {
@@ -2810,7 +2811,7 @@ fn prim_sig_class(prim: Primitive, subscript: Option<&SubscriptToken>) -> &'stat
         Primitive::Both if at_least_a_little_gay() => {
             match subscript
                 .and_then(Subscript::n)
-                .flatten()
+                .and_then(SubNumOrVar::to_num)
                 .and_then(|n| n.as_int())
                 .unwrap_or(2)
             {
@@ -2822,7 +2823,7 @@ fn prim_sig_class(prim: Primitive, subscript: Option<&SubscriptToken>) -> &'stat
         }
         Primitive::Couple => match subscript
             .and_then(Subscript::n)
-            .flatten()
+            .and_then(SubNumOrVar::to_num)
             .and_then(|n| n.as_int())
             .unwrap_or(2)
         {

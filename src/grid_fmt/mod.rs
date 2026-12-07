@@ -226,15 +226,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             let mut is_soa = false;
 
             let metagrid = if let Some(keys) = &self.meta.map_keys {
-                map_key_align = Some(match &keys.keys {
-                    Value::Num(_) => f64::ALIGNMENT,
-                    Value::Byte(_) => u8::ALIGNMENT,
-                    Value::Complex(_) => Complex::ALIGNMENT,
-                    Value::Char(_) => char::ALIGNMENT,
-                    Value::Box(_) => Boxed::ALIGNMENT,
-                    #[cfg(feature = "ga")]
-                    Value::Mv(_) => crate::Multivector::ALIGNMENT,
-                });
+                map_key_align = Some(keys.keys.alignment());
                 let metagrid = fmt_map(self, params);
                 if metagrid.is_empty() {
                     fmt_empty_map(self, keys)
@@ -461,6 +453,10 @@ impl<T: ArrayValue> Array<T> {
     pub fn domain_symbol(&self) -> char {
         T::domain_symbol(&self.data)
     }
+
+    fn alignment(&self) -> ElemAlign {
+        T::ALIGNMENT
+    }
 }
 
 impl Value {
@@ -472,6 +468,10 @@ impl Value {
     /// Get a glyph indicating the domain of the value's array elements
     pub fn domain_symbol(&self) -> char {
         val_as_arr!(self, Array::domain_symbol)
+    }
+
+    fn alignment(&self) -> ElemAlign {
+        val_as_arr!(self, Array::alignment)
     }
 }
 

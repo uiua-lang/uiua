@@ -415,68 +415,21 @@ impl<T: ArrayValue> Array<T> {
                     }
                 }
             }
-        } else {
-            let mut corner = vec![0; haystack.shape.len()];
-            let mut curr = vec![0; haystack.shape.len()];
-            let mut k = 0;
-
-            if haystack.shape.iter().all(|&d| d > 0) {
-                'windows: loop {
-                    // Reset curr
-                    for i in curr.iter_mut() {
-                        *i = 0;
-                    }
-                    // Search the window whose top-left is the current corner
-                    'items: loop {
-                        // Get index for the current item in the haystack
-                        let mut searched_index = 0;
-                        let mut stride = 1;
-                        for ((c, i), s) in corner.iter().zip(&curr).zip(&haystack.shape).rev() {
-                            searched_index += (*c + *i) * stride;
-                            stride *= s;
-                        }
-                        // Get index for the current item in the searched-for array
-                        let mut search_for_index = 0;
-                        let mut stride = 1;
-                        for (i, s) in curr.iter().zip(&searched_for_shape).rev() {
-                            search_for_index += *i * stride;
-                            stride *= s;
-                        }
-                        // Compare the current items in the two arrays
-                        let same = if let Some(searched_for) = needle.data.get(search_for_index) {
-                            haystack.data[searched_index].array_eq(searched_for)
-                        } else {
-                            false
-                        };
-                        if !same {
-                            data_slice[k] = 0;
-                            k += 1;
-                            break;
-                        }
-                        // Go to the next item
-                        for i in (0..curr.len()).rev() {
-                            if curr[i] == searched_for_shape[i] - 1 {
-                                curr[i] = 0;
-                            } else {
-                                curr[i] += 1;
-                                continue 'items;
-                            }
-                        }
-                        data_slice[k] = 1;
-                        k += 1;
-                        break;
-                    }
-                    // Go to the next corner
-                    for i in (0..corner.len()).rev() {
-                        if corner[i] == haystack.shape[i] - searched_for_shape[i] {
-                            corner[i] = 0;
-                        } else {
-                            corner[i] += 1;
-                            continue 'windows;
-                        }
-                    }
-                    break;
-                }
+        } else if haystack.rank() == 0 {
+            data_slice[0] = haystack.data[0].array_eq(&needle.data[0]) as u8;
+        } else if !needle.data.is_empty() && haystack.shape.iter().all(|&d| d > 0) {
+            let row_len = searched_for_shape.last().copied().unwrap_or(1);
+            let rows = needle.data.chunks_exact(row_len);
+            let mut indices =
+                SearchIndices::new(&searched_for_shape, &haystack.shape, &temp_output_shape);
+            for found in data_slice {
+                let start = indices.next().unwrap();
+                *found = rows.clone().enumerate().all(|(i, row)| {
+                    let offset = start + indices.row_offset(i);
+                    (haystack.data[offset..][..row_len].iter())
+                        .zip(row)
+                        .all(|(a, b)| a.array_eq(b))
+                }) as u8;
             }
         }
         let mut arr = Array::new(temp_output_shape, data);
@@ -531,43 +484,31 @@ impl<T: ArrayValue> Array<T> {
                     }
                 }
             }
-        } else {
-            let needle_data = needle.data.as_slice();
+        } else if haystack.rank() == 0 {
+            res[0] = needle.data[0].array_eq(&haystack.data[0]) as u8 as f64;
+        } else if !needle.data.is_empty() && !haystack.data.is_empty() {
             let mut needle_shape = needle.shape.clone();
-            while needle_shape.len() < haystack.shape.len() {
+            while needle_shape.len() < haystack.rank() {
                 needle_shape.prepend(1);
             }
-            let needle_elems = needle.element_count();
-            let mut curr = Vec::new();
-            let mut offset = Vec::new();
-            let mut sum = vec![0; needle_shape.len()];
+            let window_shape: Shape = (haystack.shape.iter().zip(&needle_shape))
+                .map(|(h, n)| h + 1 - n)
+                .collect();
+            let row_len = *needle_shape.last().unwrap();
+            let rows = needle.data.chunks_exact(row_len);
+            let mut indices = SearchIndices::new(&needle_shape, &haystack.shape, &window_shape);
             let mut match_num = 0u64;
-            for i in 0..res.len() {
-                // Check if the needle matches the haystack at the current index
-                haystack.shape.flat_to_dims(i, &mut curr);
-                let mut matches = true;
-                for j in 0..needle_elems {
-                    needle_shape.flat_to_dims(j, &mut offset);
-                    for ((c, o), s) in curr.iter().zip(&offset).zip(&mut sum) {
-                        *s = *c + *o;
-                    }
-                    if (haystack.shape.dims_to_flat(&sum))
-                        .is_none_or(|k| res[k] > 0.0 || !needle_data[j].array_eq(&haystack.data[k]))
-                    {
-                        matches = false;
-                        break;
-                    }
-                }
-                // Fill matches
+            while let Some(start) = indices.next() {
+                let matches = rows.clone().enumerate().all(|(i, row)| {
+                    let offset = start + indices.row_offset(i);
+                    (res[offset..][..row_len].iter().zip(row))
+                        .zip(&haystack.data[offset..][..row_len])
+                        .all(|((&used, a), b)| used == 0.0 && a.array_eq(b))
+                });
                 if matches {
                     match_num += 1;
-                    for j in 0..needle_elems {
-                        needle_shape.flat_to_dims(j, &mut offset);
-                        for ((c, o), s) in curr.iter().zip(&offset).zip(&mut sum) {
-                            *s = *c + *o;
-                        }
-                        let k = haystack.shape.dims_to_flat(&sum).unwrap();
-                        res[k] = match_num as f64;
+                    for &offset in &indices.row_offsets {
+                        res[start + offset..][..row_len].fill(match_num as f64);
                     }
                 }
             }
@@ -575,5 +516,70 @@ impl<T: ArrayValue> Array<T> {
         let mut val: Value = Array::new(haystack.shape.clone(), result_data).into();
         val.try_shrink();
         Ok(val)
+    }
+}
+
+struct SearchIndices<'a> {
+    strides: Vec<usize>,
+    row_shape: Shape,
+    row_offsets: Vec<usize>,
+    curr: Vec<usize>,
+    corner: Vec<usize>,
+    window_shape: &'a [usize],
+    start: Option<usize>,
+}
+
+impl<'a> SearchIndices<'a> {
+    #[inline]
+    fn new(needle_shape: &Shape, haystack_shape: &Shape, window_shape: &'a [usize]) -> Self {
+        let rank = haystack_shape.len();
+        let mut strides = vec![1; rank];
+        for i in (1..rank).rev() {
+            strides[i - 1] = strides[i] * haystack_shape[i];
+        }
+        let row_shape = Shape::from(&needle_shape[..rank.saturating_sub(1)]);
+        Self {
+            strides,
+            curr: Vec::with_capacity(row_shape.len()),
+            row_shape,
+            row_offsets: vec![0],
+            corner: vec![0; rank],
+            window_shape,
+            start: Some(0),
+        }
+    }
+    #[inline]
+    fn row_offset(&mut self, i: usize) -> usize {
+        // Cache offsets only as far as comparisons reach into the needle
+        if let Some(&offset) = self.row_offsets.get(i) {
+            offset
+        } else {
+            self.row_shape.flat_to_dims(i, &mut self.curr);
+            let offset = (self.curr.iter().zip(&self.strides))
+                .map(|(i, s)| i * s)
+                .sum();
+            self.row_offsets.push(offset);
+            offset
+        }
+    }
+}
+
+impl Iterator for SearchIndices<'_> {
+    type Item = usize;
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        let start = self.start?;
+        let mut next = start;
+        self.start = None;
+        for i in (0..self.corner.len()).rev() {
+            if self.corner[i] + 1 < self.window_shape[i] {
+                self.corner[i] += 1;
+                self.start = Some(next + self.strides[i]);
+                break;
+            }
+            next -= self.corner[i] * self.strides[i];
+            self.corner[i] = 0;
+        }
+        Some(start)
     }
 }

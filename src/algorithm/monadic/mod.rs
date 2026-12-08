@@ -825,11 +825,15 @@ impl Value {
                     (start..max + start).map(|i| i as u8).collect()
                 } else {
                     validate_size::<f64>([max.unsigned_abs()], env)?;
-                    (start..max + start).map(|i| i as f64).collect()
+                    let mut v = EcoVec::new();
+                    unsafe { v.extend_from_trusted((start..max + start).map(|i| i as f64)) }
+                    v.into()
                 }
             } else {
                 validate_size::<f64>([max.unsigned_abs()], env)?;
-                (max + start..start).map(|i| i as f64).rev().collect()
+                let mut v = EcoVec::new();
+                unsafe { v.extend_from_trusted((max + start..start).map(|i| i as f64).rev()) }
+                v.into()
             };
             value.meta.mark_sorted_up(max >= 0);
             value.meta.mark_sorted_down(max <= 0);

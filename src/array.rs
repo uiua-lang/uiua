@@ -109,6 +109,7 @@ impl ArrayMeta {
     }
     /// Get a mutable reference to the map keys, if any exist
     pub fn map_keys_mut(&mut self) -> Option<&mut MapKeys> {
+        self.map_keys.as_ref()?;
         self.get_inner_mut()?.map_keys.as_mut()
     }
     /// Check if the metadata is the default
@@ -139,22 +140,28 @@ impl ArrayMeta {
     }
     /// Take the label from the metadata
     pub fn take_label(&mut self) -> Option<EcoString> {
+        self.label.as_ref()?;
         self.get_inner_mut()?.label.take()
     }
     /// Take the map keys from the metadata
     pub fn take_map_keys(&mut self) -> Option<MapKeys> {
+        self.map_keys.as_ref()?;
         self.get_inner_mut()?.map_keys.take()
     }
     /// Take the sorted flags
     pub fn take_sorted_flags(&mut self) -> ArrayFlags {
         let flags = self.flags & ArrayFlags::SORTEDNESS;
-        self.flags &= !flags;
+        if !flags.is_empty() {
+            self.flags &= !flags;
+        }
         flags
     }
     /// Take the value flags
     pub fn take_value_flags(&mut self) -> ArrayFlags {
         let flags = self.flags & ArrayFlags::VALUE;
-        self.flags &= !ArrayFlags::VALUE;
+        if !flags.is_empty() {
+            self.flags &= !flags;
+        }
         flags
     }
     /// Set the label for the value
@@ -176,7 +183,7 @@ impl ArrayMeta {
     /// Or the sorted flags
     pub fn or_sorted_flags(&mut self, mut flags: ArrayFlags) {
         flags &= ArrayFlags::SORTEDNESS;
-        if flags == ArrayFlags::NONE {
+        if self.flags.contains(flags) {
             return;
         }
         self.flags |= flags;
@@ -185,6 +192,9 @@ impl ArrayMeta {
     ///
     /// It is a logic error to set this to `true` when it is not the case
     pub(crate) fn mark_sorted_up(&mut self, sorted: bool) {
+        if self.is_sorted_up() == sorted {
+            return;
+        }
         if sorted {
             self.flags.insert(ArrayFlags::SORTED_UP);
         } else if let Some(inner) = self.get_inner_mut() {
@@ -195,6 +205,9 @@ impl ArrayMeta {
     ///
     /// It is a logic error to set this to `true` when it is not the case
     pub(crate) fn mark_sorted_down(&mut self, sorted: bool) {
+        if self.is_sorted_down() == sorted {
+            return;
+        }
         if sorted {
             self.flags.insert(ArrayFlags::SORTED_DOWN);
         } else if let Some(inner) = self.get_inner_mut() {
@@ -204,18 +217,25 @@ impl ArrayMeta {
     /// Combine the metadata with another
     pub fn combine(&mut self, other: &Self) {
         if let Some(other) = other.0.as_deref() {
-            self.flags &= other.flags;
+            let flags = self.flags & other.flags;
+            let clear_handle = self.handle_kind.is_some() && self.handle_kind != other.handle_kind;
+            if self.flags == flags && self.map_keys.is_none() && !clear_handle {
+                return;
+            }
+            self.flags = flags;
             self.map_keys = None;
-            if self.handle_kind != other.handle_kind {
+            if clear_handle {
                 self.handle_kind = None;
             }
-        } else if let Some(inner) = self.get_inner_mut() {
-            inner.flags &= !ArrayFlags::VALUE;
+        } else {
+            self.take_value_flags();
         }
     }
     /// Reset the flags
     pub fn reset_flags(&mut self) {
-        self.flags.reset();
+        if !self.flags.is_empty() {
+            self.flags.reset();
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 //! Pretty printing Uiua arrays
 
 use std::{
-    any::type_name,
+    any::TypeId,
     borrow::Cow,
     iter::{once, repeat_n},
     mem::take,
@@ -285,123 +285,38 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             meta: &ArrayMeta,
             params: GridFmtParams,
             outlined: bool,
-            tname: &'static str,
+            typ: TypeId,
         ) {
-            let grid: &mut Vec<Vec<char>> = &mut grid.0;
-
-            // Add handle kind
             if let Some(kind) = &meta.handle_kind
-                && grid.len() == 1
+                && grid.len_0() == 1
             {
-                grid[0] = (kind.to_string().chars().chain(['(']))
-                    .chain(take(&mut grid[0]))
-                    .chain([')'])
-                    .collect();
+                let parts = [
+                    Grid::from_utf8(&kind.to_string()),
+                    Grid::from_scalar('('),
+                    take(grid),
+                    Grid::from_scalar(')'),
+                ];
+                *grid = parts.into_iter().reduce(Grid::join_1).unwrap();
             }
 
-            // Add complex marker
-            if tname == type_name::<Complex>()
-                && !grid.iter().flatten().any(|&c| c == 'ℂ' || c == 'i')
-            {
-                if shape.is_empty() {
-                    grid[0].push('ℂ');
-                } else if grid.len() == 1 {
-                    let offset = outlined as usize;
-                    grid[0].insert(offset, 'ℂ');
-                    grid[0].insert(offset + 1, ' ');
-                } else if outlined {
-                    grid[0][2] = 'ℂ';
-                } else {
-                    for row in &mut *grid {
-                        row.push(' ');
-                        row.push(' ');
-                        row.rotate_right(2);
-                    }
-                    grid[0][0] = 'ℂ';
-                }
+            let mut marker = None;
+            if typ == TypeId::of::<Complex>() && !grid.cells().any(|&c| c == 'ℂ' || c == 'i') {
+                marker = Some('ℂ');
             }
-            // Add multivector marker
             #[cfg(feature = "ga")]
-            if tname == type_name::<crate::Multivector>()
-                && !(grid.iter().flatten())
-                    .any(|c| *c == '𝕍' || crate::SUBSCRIPT_DIGITS.contains(c))
+            if typ == TypeId::of::<crate::Multivector>()
+                && !(grid.cells()).any(|c| *c == '𝕍' || crate::SUBSCRIPT_DIGITS.contains(c))
             {
-                if shape.is_empty() {
-                    grid[0].push('𝕍');
-                } else if grid.len() == 1 {
-                    let offset = outlined as usize;
-                    grid[0].insert(offset, '𝕍');
-                    grid[0].insert(offset + 1, ' ');
-                } else if outlined {
-                    grid[0][2] = '𝕍';
-                } else {
-                    for row in &mut *grid {
-                        row.push(' ');
-                        row.push(' ');
-                        row.rotate_right(2);
-                    }
-                    grid[0][0] = '𝕍';
-                }
+                marker = Some('𝕍');
             }
 
-            // Add label
-            if params.label
-                && let Some(label) = &meta.label
-            {
-                if grid.len() == 1 && params.parent_rank == 0 {
-                    grid[0] = (label.chars().chain([':', ' ']))
-                        .chain(take(&mut grid[0]))
-                        .collect();
-                } else {
-                    if grid[0].len() >= 2 && "┌╭".contains(grid[0][1]) {
-                        grid[0] = label
-                            .chars()
-                            .chain(take(&mut grid[0]).into_iter().skip(1))
-                            .collect();
-                        for row in grid.iter_mut().skip(1) {
-                            let ext = label.chars().count() - 1;
-                            row.extend(repeat_n(' ', ext));
-                            row.rotate_right(ext);
-                        }
-                    } else {
-                        if "┌╭".contains(grid[0][0]) {
-                            let trunc = if grid[0][2] == 'ℂ' { 3 } else { 2 };
-                            grid[0].truncate(trunc);
-                            grid[0].push(' ');
-                        } else {
-                            grid.insert(0, Vec::new());
-                        }
-                        grid[0].extend(label.chars());
-                    }
-                    // Normalize lengths
-                    while grid[0].len() < grid[1].len() {
-                        grid[0].push(' ');
-                    }
-                    for i in 1..grid.len() {
-                        while grid[i].len() < grid[0].len() {
-                            grid[i].push(' ');
-                        }
-                    }
-                }
+            if let Some(marker) = marker {
+                add_type_marker(grid, shape, marker, outlined);
             }
-
-            // Handle really big grid
-            if shape.len() > 1 {
-                let max_width = terminal_size()
-                    .filter(|_| !cfg!(test))
-                    .map_or(1000, |(w, _)| w.saturating_sub(4).max(4));
-                for row in grid.iter_mut() {
-                    if row.len() > max_width {
-                        let diff = row.len() - max_width;
-                        row.truncate(max_width);
-                        if !(row[max_width - 1].is_whitespace() && diff == 1)
-                            && (2..4).any(|i| !row[max_width - i].is_whitespace())
-                        {
-                            row[max_width - 1] = '…';
-                        }
-                    }
-                }
+            if let Some(label) = meta.label.as_ref().filter(|_| params.label) {
+                add_label(grid, params, label);
             }
+            fit_to_terminal(grid, shape);
         }
         extras(
             &mut grid,
@@ -409,10 +324,136 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             &self.meta,
             params,
             outlined,
-            type_name::<T>(),
+            TypeId::of::<T>(),
         );
 
         grid
+    }
+}
+
+fn add_type_marker(grid: &mut Grid, shape: &[usize], marker: char, outlined: bool) {
+    if shape.is_empty() {
+        // 0ℂ
+        grid.0[0].push(marker);
+    } else if let [row] = &mut grid.0[..] {
+        // if outlined:
+        // [ℂ 0]
+        // else:
+        // ┌─
+        // ╷ ℂ 0│
+        //   ───┘
+        //        ┘
+        let i = outlined as usize;
+        row.splice(i..i, [marker, ' ']);
+    } else if outlined {
+        // ╭─ℂ
+        // ╷ 0
+        //     ╯
+        grid.0[0][2] = marker;
+    } else {
+        // ┌─
+        //   ℂ 0 1│
+        //     2 3│
+        //          ┘
+        let mut space = Grid::from_scalar_shape(' ', (grid.len_0(), 2));
+        space.0[0][0] = marker;
+        *grid = Grid::join_1(space, take(grid));
+    }
+}
+
+fn add_label(grid: &mut Grid, params: GridFmtParams, label: &str) {
+    if let [row] = &mut grid.0[..]
+        && params.parent_rank == 0
+    {
+        // $foo: 0
+        // $bar: [0]
+        row.splice(0..0, label.chars().chain([':', ' ']));
+    } else {
+        let height = grid.len_0();
+        let mut top_row = &mut grid.0[0];
+        if height >= 2 && top_row.contains(&'┌') || top_row.contains(&'╭') {
+            // ╭─ foo
+            // ╷ 0
+            //     ╯
+            while top_row.ends_with(&[' ']) {
+                top_row.pop();
+            }
+            top_row.push(' ');
+        } else {
+            // ┌─
+            // ╷ foobar│
+            //   0 1   │
+            //   2 3   │
+            //   ──────┘
+            //           ┘
+            grid.0.insert(0, vec![]);
+            top_row = &mut grid.0[0];
+        }
+        top_row.extend(label.chars());
+    }
+
+    grid.align_left(grid.len_1());
+}
+
+fn fit_to_terminal(grid: &mut Grid, array_shape: &[usize]) {
+    if cfg!(test) {
+        return; // Pretty-printing unit tests shouldn't be sensitive to terminal size
+    } else if grid.len_0() == 1 {
+        return; // If the pretty-printed array is only a single row, then regular wrapping is fine
+    }
+
+    // TODO: user invocations of the `pretty` function should probably also bail,
+    // but we have no idea whether the current pretty-print is from that or the interpreter.
+
+    let max_width = terminal_size().map_or(1000, |(w, _)| w.saturating_sub(4).max(4));
+    let desired_width = grid.len_1();
+    if desired_width <= max_width {
+        return; // We have enough space
+    }
+
+    if array_shape.len() == 1 && array_shape[0] > 1 {
+        // The pretty-print may be multiline, but the actual value is a list, so we can wrap it ourselves
+        wrap_grid(grid, max_width);
+    } else {
+        let diff = desired_width - max_width;
+        // The value is a grid, so there isn't really a better option than just truncating
+        for row in grid.rows_mut() {
+            row.truncate(max_width);
+            let last = row.last_mut().unwrap();
+            if diff > 1 || !last.is_whitespace() {
+                *last = '…';
+            }
+        }
+    }
+}
+
+fn wrap_grid(grid: &mut Grid, max_width: usize) {
+    let height = grid.len_0();
+    let mut lines = vec![take(grid)];
+
+    let mut ellipsis = Grid::from_scalar_shape('…', (height, 1));
+    // This code mostly expects to be dealing with a multiline list,
+    // so the top and bottom rows are going to be almost entirely blank
+    ellipsis.0.first_mut().unwrap()[0] = ' ';
+    ellipsis.0.last_mut().unwrap()[0] = ' ';
+
+    while lines.last().unwrap().len_1() > max_width {
+        let old_line = lines.last_mut().unwrap();
+        let mut new_line = Grid::new();
+        for row in old_line.rows_mut() {
+            new_line.push(row.split_off(max_width - 1));
+        }
+        old_line.append_1(ellipsis.clone());
+        lines.push(ellipsis.clone().join_1(new_line));
+    }
+    lines.last_mut().unwrap().align_left(max_width);
+    *grid = lines.into_iter().reduce(Grid::join_0).unwrap();
+
+    // Deduplicate completely-blank rows
+    for y in (1..grid.len_0()).rev() {
+        if grid.0[y - 1..=y].iter().flatten().all(|c| *c == ' ') {
+            grid.0.remove(y);
+        }
     }
 }
 

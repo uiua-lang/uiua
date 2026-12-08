@@ -34,7 +34,7 @@ pub fn stencil(ops: Ops, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
         let n = f.sig.args();
         return if xs.row_count() < n
             && xs.fill(env).is_err()
-            && push_empty_rows_value(&f, [&xs, &xs], false, &mut Default::default(), env)
+            && push_empty_rows_value(&f, vec![&xs; n], false, &mut Default::default(), env)
         {
             Ok(())
         } else if f.sig == (2, 1) && side.is_none() {

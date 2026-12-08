@@ -12,18 +12,27 @@ use std::fmt::Write;
 impl GridFmt for u8 {
     const ALIGNMENT: ElemAlign = ElemAlign::Right;
 
+    fn grid_string(&self, _label: bool) -> String {
+        self.to_string()
+    }
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
-        Grid::from_utf8(&self.to_string())
+        let digit = |d: u8| char::from(b'0' + d);
+        match *self {
+            n @ 0..=9 => Grid::from_scalar(digit(n)),
+            n @ 10..=99 => Grid::from_row([n / 10, n % 10].map(digit).into()),
+            n @ 100..=255 => Grid::from_row([n / 100, n % 100 / 10, n % 10].map(digit).into()),
+        }
     }
 }
 
 impl GridFmt for f64 {
     const ALIGNMENT: ElemAlign = ElemAlign::DelimOrRight(&['.']);
 
-    fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
+    fn grid_string(&self, _label: bool) -> String {
         let positive = self.abs();
         let minus = if self.is_sign_negative() { "¯" } else { "" };
-        let s = if let Ok(math_const) = MathConstant::try_from(*self) {
+        if let Ok(math_const) = MathConstant::try_from(*self) {
             math_const.to_string()
         } else if positive.is_nan() {
             format!("{minus}nan")
@@ -36,8 +45,11 @@ impl GridFmt for f64 {
             }
             pos_formatted.insert_str(0, minus);
             pos_formatted
-        };
-        Grid::from_utf8(&s)
+        }
+    }
+
+    fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
+        Grid::from_utf8(&self.grid_string(false))
     }
 }
 
@@ -299,6 +311,12 @@ impl GridFmt for char {
     const SEPARATION: usize = 0;
     const GRID_FMT_DELIMS: (char, char) = ('"', '"');
     const COMPRESS_LIST_GRID: bool = true;
+
+    fn grid_string(&self, _label: bool) -> String {
+        let mut s = format_char_inner_pretty(*self).into_owned();
+        s.insert(0, '@');
+        s
+    }
 
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
         let mut s = format_char_inner_pretty(*self).chars().collect::<Vec<_>>();

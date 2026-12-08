@@ -1,7 +1,7 @@
 //! Pretty printing Uiua arrays
 
 use std::{
-    any::type_name,
+    any::TypeId,
     borrow::Cow,
     iter::{once, repeat_n},
     mem::take,
@@ -11,6 +11,7 @@ use ecow::EcoString;
 
 use crate::{
     ArrayMeta, Complex, Primitive,
+    algorithm::map::MapKeys,
     array::{Array, ArrayValue},
     boxed::Boxed,
     terminal_size, val_as_arr,
@@ -187,6 +188,7 @@ impl GridFmt for Boxed {
             if val.rank() == 0
                 || val.rank() == 1 && matches!(val, Value::Char(_))
                 || value_requires_summary(val)
+                || val.is_map()
             {
                 return None;
             }
@@ -205,8 +207,6 @@ impl GridFmt for Boxed {
 
 impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
-        let mut metagrid: Option<Metagrid> = None;
-        let mut map_key_align: Option<ElemAlign> = None;
         // println!(
         //     "shape: {}, box lines: {}, parent rank: {}, max boxed rank: {}, max boxed len: {}",
         //     self.shape,
@@ -217,155 +217,63 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
         // );
         let mut outlined = false;
         let mut grid = if let Some(pointer) = self.meta.pointer.as_ref() {
-            let mut ffi_type = pointer.ty.to_string();
-            if ffi_type.len() > 20 {
-                ffi_type = "{…}".to_string();
-            }
-            let s = format!("0x{:x}: {}", pointer.ptr, ffi_type);
-            Grid::from_utf8(&s)
-        } else if self.rank() == 0 && !self.is_map() {
-            // Scalar
+            fmt_ffi(pointer)
+        } else if let Some(scalar) = self.as_scalar() {
             let params = GridFmtParams {
-                parent_rank: self.rank(),
+                parent_rank: 0,
                 ..params
             };
-            self.data[0].fmt_grid(params)
-        } else if self.shape == [0] && !self.is_map() {
-            // Empty list
-            let (left, right) = T::GRID_FMT_DELIMS;
-            let inner = T::EMPTY_LIST_INNER;
-            let mut row = vec![left];
-            row.extend(inner.chars());
-            row.push(right);
-            Grid::from_utf32(row)
-        } else {
-            // Hashmap
-            if let Some(keys) = &self.meta.map_keys {
-                map_key_align = Some(match &keys.keys {
-                    Value::Num(_) => f64::ALIGNMENT,
-                    Value::Byte(_) => u8::ALIGNMENT,
-                    Value::Complex(_) => Complex::ALIGNMENT,
-                    Value::Char(_) => char::ALIGNMENT,
-                    Value::Box(_) => Boxed::ALIGNMENT,
-                    #[cfg(feature = "ga")]
-                    Value::Mv(_) => crate::Multivector::ALIGNMENT,
-                });
-                let metagrid = metagrid.get_or_insert_with(Metagrid::new);
-                for (key, value) in self.map_kv() {
-                    let key = key.fmt_grid(params);
-                    let arrow = Grid::from_utf8(" → ");
-                    let value = value.fmt_grid(params);
-                    metagrid.push(vec![key, arrow, value]);
-                }
-                if metagrid.is_empty() {
-                    let mut keys_row_shape = keys.keys.shape.clone();
-                    keys_row_shape.make_row();
-                    let mut row = shape_row(&keys_row_shape, keys.keys.domain_symbol());
-                    row.extend([' ', '→', ' ']);
-                    let mut value_row_shape = self.shape.clone();
-                    value_row_shape.make_row();
-                    row.extend(shape_row(&value_row_shape, self.domain_symbol()));
-                    *metagrid = Metagrid::from_scalar(Grid::from_utf32(row));
-                }
-            }
-
-            // SoA (struct-of-arrays)
-            let mut is_soa = false;
-            if !self.is_map()
-                && let Some(rows) = T::soa_rows(self)
-                && !rows.iter().any(|(_, val)| val.is_map())
-            {
-                is_soa = true;
-                let metagrid = metagrid.get_or_insert_with(Metagrid::new);
-                let mut labels_row = Vec::with_capacity(rows.len());
-                for (label, _) in &rows {
-                    labels_row.push(Grid::from_utf8(label));
-                }
-                metagrid.push(labels_row);
-                let row_params = GridFmtParams {
-                    label: true,
-                    soa_row: true,
-                    ..Default::default()
+            if self.is_map() {
+                let key = {
+                    let mut iter = self.map_kv();
+                    let kv = iter.next().expect("maplings should have exactly one key");
+                    assert_eq!(iter.next(), None, "maplings should have exactly one key");
+                    kv.0
                 };
-                for i in 0..rows[0].1.row_count() {
-                    let mut metarow = Vec::with_capacity(rows.len());
-                    for (_, val) in &rows {
-                        metarow.push(val.row(i).fmt_grid(row_params));
-                    }
-                    metagrid.push(metarow);
-                }
+                fmt_mapling(scalar, &key, params)
+            } else {
+                scalar.fmt_grid(params)
             }
-
+        } else if self.shape == [0] && !self.is_map() {
+            fmt_empty_list::<T>()
+        } else {
             let is_summary = requires_summary::<T>(&self.shape);
 
-            // Default array formatting
-            let metagrid = metagrid.unwrap_or_else(|| {
-                let rank = self.rank();
-                let params = GridFmtParams {
-                    parent_rank: rank,
-                    ..params
-                };
-
-                let mut layout_shape = Cow::Borrowed(&self.shape);
-                if !T::LIST_SAME_LINE && rank == 1 {
-                    // Rank-1 arrays of multivectors are arranged as if they have shape [n 1].
-                    layout_shape.to_mut().push(1);
-                } else if T::COMPRESS_LIST_GRID && rank >= 1 {
-                    // Rank-1+ arrays of text are arranged with rank-1 subarrays "compressed" into strings.
-                    layout_shape.to_mut()[rank - 1] = 1;
-                }
-
-                let mut metagrid = fmt_array(self, &layout_shape, params);
-                if !is_summary && (!T::BOX_LINES || (rank == 1 && !params.multiline)) {
-                    add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
-                }
-                metagrid
-            });
-
-            let main_align = if is_summary {
-                ElemAlign::Center
+            let metagrid = if let Some(keys) = &self.meta.map_keys {
+                fmt_map(self, keys, params)
+            } else if let Some(rows) = T::soa_rows(self) {
+                fmt_soa(&rows)
             } else {
-                T::ALIGNMENT
+                fmt_array(self, params)
             };
 
-            let box_lines = T::BOX_LINES && !self.is_map() && (self.rank() > 1 || params.multiline);
-            let mut grid = synthesize_grid(
-                metagrid,
-                &self.shape,
-                map_key_align.unwrap_or(main_align),
-                main_align,
-                is_soa,
-                box_lines,
-            );
+            let mut grid = metagrid.flatten();
 
-            let is_mapling = self.is_map() && self.rank() == 0;
-            if !is_mapling {
-                if should_outline::<T>(&params, self.rank())
-                    && !(params.label
-                        && self.meta.label.is_some()
-                        && self.rank() == 1
-                        && params.parent_rank == 0
-                        && params.max_boxed_rank > 0
-                        && !T::COMPRESS_LIST_GRID)
-                {
-                    outlined = true;
-                    let list_brackets = if is_summary || self.is_map() {
-                        ('[', ']')
-                    } else {
-                        T::GRID_FMT_DELIMS
-                    };
-                    outline_grid(
-                        &mut grid,
-                        &self.shape,
-                        &params,
-                        is_summary,
-                        T::BOX_LINES,
-                        T::COMPRESS_LIST_GRID,
-                        list_brackets,
-                    );
-                } else if !T::BOX_LINES && !is_summary {
-                    disambiguate_fixed(&mut grid, &self.shape, &params, T::COMPRESS_LIST_GRID)
-                }
+            if should_outline::<T>(&params, self.rank())
+                && !(params.label
+                    && self.meta.label.is_some()
+                    && self.rank() == 1
+                    && params.parent_rank == 0
+                    && params.max_boxed_rank > 0
+                    && !T::COMPRESS_LIST_GRID)
+            {
+                outlined = true;
+                let list_brackets = if is_summary || self.is_map() {
+                    ('[', ']')
+                } else {
+                    T::GRID_FMT_DELIMS
+                };
+                outline_grid(
+                    &mut grid,
+                    &self.shape,
+                    &params,
+                    is_summary,
+                    T::BOX_LINES,
+                    T::COMPRESS_LIST_GRID,
+                    list_brackets,
+                );
+            } else if !T::BOX_LINES && !is_summary {
+                disambiguate_fixed(&mut grid, &self.shape, &params, T::COMPRESS_LIST_GRID)
             }
             grid
         };
@@ -377,123 +285,38 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             meta: &ArrayMeta,
             params: GridFmtParams,
             outlined: bool,
-            tname: &'static str,
+            typ: TypeId,
         ) {
-            let grid: &mut Vec<Vec<char>> = &mut grid.0;
-
-            // Add handle kind
             if let Some(kind) = &meta.handle_kind
-                && grid.len() == 1
+                && grid.len_0() == 1
             {
-                grid[0] = (kind.to_string().chars().chain(['(']))
-                    .chain(take(&mut grid[0]))
-                    .chain([')'])
-                    .collect();
+                let parts = [
+                    Grid::from_utf8(&kind.to_string()),
+                    Grid::from_scalar('('),
+                    take(grid),
+                    Grid::from_scalar(')'),
+                ];
+                *grid = parts.into_iter().reduce(Grid::join_1).unwrap();
             }
 
-            // Add complex marker
-            if tname == type_name::<Complex>()
-                && !grid.iter().flatten().any(|&c| c == 'ℂ' || c == 'i')
-            {
-                if shape.is_empty() {
-                    grid[0].push('ℂ');
-                } else if grid.len() == 1 {
-                    let offset = outlined as usize;
-                    grid[0].insert(offset, 'ℂ');
-                    grid[0].insert(offset + 1, ' ');
-                } else if outlined {
-                    grid[0][2] = 'ℂ';
-                } else {
-                    for row in &mut *grid {
-                        row.push(' ');
-                        row.push(' ');
-                        row.rotate_right(2);
-                    }
-                    grid[0][0] = 'ℂ';
-                }
+            let mut marker = None;
+            if typ == TypeId::of::<Complex>() && !grid.cells().any(|&c| c == 'ℂ' || c == 'i') {
+                marker = Some('ℂ');
             }
-            // Add multivector marker
             #[cfg(feature = "ga")]
-            if tname == type_name::<crate::Multivector>()
-                && !(grid.iter().flatten())
-                    .any(|c| *c == '𝕍' || crate::SUBSCRIPT_DIGITS.contains(c))
+            if typ == TypeId::of::<crate::Multivector>()
+                && !(grid.cells()).any(|c| *c == '𝕍' || crate::SUBSCRIPT_DIGITS.contains(c))
             {
-                if shape.is_empty() {
-                    grid[0].push('𝕍');
-                } else if grid.len() == 1 {
-                    let offset = outlined as usize;
-                    grid[0].insert(offset, '𝕍');
-                    grid[0].insert(offset + 1, ' ');
-                } else if outlined {
-                    grid[0][2] = '𝕍';
-                } else {
-                    for row in &mut *grid {
-                        row.push(' ');
-                        row.push(' ');
-                        row.rotate_right(2);
-                    }
-                    grid[0][0] = '𝕍';
-                }
+                marker = Some('𝕍');
             }
 
-            // Add label
-            if params.label
-                && let Some(label) = &meta.label
-            {
-                if grid.len() == 1 && params.parent_rank == 0 {
-                    grid[0] = (label.chars().chain([':', ' ']))
-                        .chain(take(&mut grid[0]))
-                        .collect();
-                } else {
-                    if grid[0].len() >= 2 && "┌╭".contains(grid[0][1]) {
-                        grid[0] = label
-                            .chars()
-                            .chain(take(&mut grid[0]).into_iter().skip(1))
-                            .collect();
-                        for row in grid.iter_mut().skip(1) {
-                            let ext = label.chars().count() - 1;
-                            row.extend(repeat_n(' ', ext));
-                            row.rotate_right(ext);
-                        }
-                    } else {
-                        if "┌╭".contains(grid[0][0]) {
-                            let trunc = if grid[0][2] == 'ℂ' { 3 } else { 2 };
-                            grid[0].truncate(trunc);
-                            grid[0].push(' ');
-                        } else {
-                            grid.insert(0, Vec::new());
-                        }
-                        grid[0].extend(label.chars());
-                    }
-                    // Normalize lengths
-                    while grid[0].len() < grid[1].len() {
-                        grid[0].push(' ');
-                    }
-                    for i in 1..grid.len() {
-                        while grid[i].len() < grid[0].len() {
-                            grid[i].push(' ');
-                        }
-                    }
-                }
+            if let Some(marker) = marker {
+                add_type_marker(grid, shape, marker, outlined);
             }
-
-            // Handle really big grid
-            if shape.len() > 1 {
-                let max_width = terminal_size()
-                    .filter(|_| !cfg!(test))
-                    .map_or(1000, |(w, _)| w.saturating_sub(4).max(4));
-                for row in grid.iter_mut() {
-                    if row.len() > max_width {
-                        let diff = row.len() - max_width;
-                        row.truncate(max_width);
-                        if !(row[max_width - 1].is_whitespace() && diff == 1)
-                            && (2..4).any(|i| !row[max_width - i].is_whitespace())
-                        {
-                            row[max_width - 1] = '…';
-                        }
-                    }
-                }
+            if let Some(label) = meta.label.as_ref().filter(|_| params.label) {
+                add_label(grid, params, label);
             }
+            fit_to_terminal(grid, shape);
         }
         extras(
             &mut grid,
@@ -501,10 +324,136 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             &self.meta,
             params,
             outlined,
-            type_name::<T>(),
+            TypeId::of::<T>(),
         );
 
         grid
+    }
+}
+
+fn add_type_marker(grid: &mut Grid, shape: &[usize], marker: char, outlined: bool) {
+    if shape.is_empty() {
+        // 0ℂ
+        grid.0[0].push(marker);
+    } else if let [row] = &mut grid.0[..] {
+        // if outlined:
+        // [ℂ 0]
+        // else:
+        // ┌─
+        // ╷ ℂ 0│
+        //   ───┘
+        //        ┘
+        let i = outlined as usize;
+        row.splice(i..i, [marker, ' ']);
+    } else if outlined {
+        // ╭─ℂ
+        // ╷ 0
+        //     ╯
+        grid.0[0][2] = marker;
+    } else {
+        // ┌─
+        //   ℂ 0 1│
+        //     2 3│
+        //          ┘
+        let mut space = Grid::from_scalar_shape(' ', (grid.len_0(), 2));
+        space.0[0][0] = marker;
+        *grid = Grid::join_1(space, take(grid));
+    }
+}
+
+fn add_label(grid: &mut Grid, params: GridFmtParams, label: &str) {
+    if let [row] = &mut grid.0[..]
+        && params.parent_rank == 0
+    {
+        // $foo: 0
+        // $bar: [0]
+        row.splice(0..0, label.chars().chain([':', ' ']));
+    } else {
+        let height = grid.len_0();
+        let mut top_row = &mut grid.0[0];
+        if height >= 2 && top_row.contains(&'┌') || top_row.contains(&'╭') {
+            // ╭─ foo
+            // ╷ 0
+            //     ╯
+            while top_row.ends_with(&[' ']) {
+                top_row.pop();
+            }
+            top_row.push(' ');
+        } else {
+            // ┌─
+            // ╷ foobar│
+            //   0 1   │
+            //   2 3   │
+            //   ──────┘
+            //           ┘
+            grid.0.insert(0, vec![]);
+            top_row = &mut grid.0[0];
+        }
+        top_row.extend(label.chars());
+    }
+
+    grid.align_left(grid.len_1());
+}
+
+fn fit_to_terminal(grid: &mut Grid, array_shape: &[usize]) {
+    if cfg!(test) {
+        return; // Pretty-printing unit tests shouldn't be sensitive to terminal size
+    } else if grid.len_0() == 1 {
+        return; // If the pretty-printed array is only a single row, then regular wrapping is fine
+    }
+
+    // TODO: user invocations of the `pretty` function should probably also bail,
+    // but we have no idea whether the current pretty-print is from that or the interpreter.
+
+    let max_width = terminal_size().map_or(1000, |(w, _)| w.saturating_sub(4).max(4));
+    let desired_width = grid.len_1();
+    if desired_width <= max_width {
+        return; // We have enough space
+    }
+
+    if array_shape.len() == 1 && array_shape[0] > 1 {
+        // The pretty-print may be multiline, but the actual value is a list, so we can wrap it ourselves
+        wrap_grid(grid, max_width);
+    } else {
+        let diff = desired_width - max_width;
+        // The value is a grid, so there isn't really a better option than just truncating
+        for row in grid.rows_mut() {
+            row.truncate(max_width);
+            let last = row.last_mut().unwrap();
+            if diff > 1 || !last.is_whitespace() {
+                *last = '…';
+            }
+        }
+    }
+}
+
+fn wrap_grid(grid: &mut Grid, max_width: usize) {
+    let height = grid.len_0();
+    let mut lines = vec![take(grid)];
+
+    let mut ellipsis = Grid::from_scalar_shape('…', (height, 1));
+    // This code mostly expects to be dealing with a multiline list,
+    // so the top and bottom rows are going to be almost entirely blank
+    ellipsis.0.first_mut().unwrap()[0] = ' ';
+    ellipsis.0.last_mut().unwrap()[0] = ' ';
+
+    while lines.last().unwrap().len_1() > max_width {
+        let old_line = lines.last_mut().unwrap();
+        let mut new_line = Grid::new();
+        for row in old_line.rows_mut() {
+            new_line.push(row.split_off(max_width - 1));
+        }
+        old_line.append_1(ellipsis.clone());
+        lines.push(ellipsis.clone().join_1(new_line));
+    }
+    lines.last_mut().unwrap().align_left(max_width);
+    *grid = lines.into_iter().reduce(Grid::join_0).unwrap();
+
+    // Deduplicate completely-blank rows
+    for y in (1..grid.len_0()).rev() {
+        if grid.0[y - 1..=y].iter().flatten().all(|c| *c == ' ') {
+            grid.0.remove(y);
+        }
     }
 }
 
@@ -533,6 +482,10 @@ impl<T: ArrayValue> Array<T> {
     pub fn domain_symbol(&self) -> char {
         T::domain_symbol(&self.data)
     }
+
+    fn alignment(&self) -> ElemAlign {
+        T::ALIGNMENT
+    }
 }
 
 impl Value {
@@ -544,6 +497,10 @@ impl Value {
     /// Get a glyph indicating the domain of the value's array elements
     pub fn domain_symbol(&self) -> char {
         val_as_arr!(self, Array::domain_symbol)
+    }
+
+    fn alignment(&self) -> ElemAlign {
+        val_as_arr!(self, Array::alignment)
     }
 }
 
@@ -595,22 +552,25 @@ fn value_requires_summary(val: &Value) -> bool {
 
 /// Transform the data and shape of a Uiua array into a 2x2-dimensional Metagrid of text.
 /// For the standard formatting style, this function is responsible for:
-///  - deciding whether to use a summary
+///  - deciding whether the datatype and rank call for a "pseudo-shape" that differs slightly from the actual shape
+///  - making a summary, if appropriate
 ///  - iterating over the array's contents and formatting each scalar into a Grid
 ///  - reshaping the N-dimensional collection of formatted values into a 2-dimensional (meta)grid
-fn fmt_array<T: ArrayValue>(
-    array: &Array<T>,
-    layout_shape: &[usize],
-    params: GridFmtParams,
-) -> Metagrid {
+///  - putting either whitespace or grid lines between elements
+///  - ensuring the metagrid is meta-rectangular
+fn fmt_array<T: ArrayValue>(array: &Array<T>, mut params: GridFmtParams) -> Metagrid {
     let data = &array.data;
     let shape = &array.shape;
+    let rank = array.rank();
 
     if data.is_empty() {
         return Metagrid::from_scalar(Grid::from_utf32(shape_row(shape, T::SYMBOL)));
     }
 
-    let rank = shape.len();
+    params.parent_rank = rank;
+    if rank == 0 {
+        return Metagrid::from_scalar(data[0].fmt_grid(params));
+    }
 
     if requires_summary::<T>(shape)
         && let Some(summary) = T::summarize(data)
@@ -618,26 +578,42 @@ fn fmt_array<T: ArrayValue>(
         let shape_fmt = Grid::from_utf32(shape_row(shape, T::domain_symbol(data)));
         let multiline = rank > 1;
         let summary_fmt = summary.to_grid(multiline);
-        return Grid(if multiline {
+        let mut metagrid = Grid(if multiline {
             vec![vec![shape_fmt], vec![summary_fmt]]
         } else {
             vec![vec![shape_fmt, Grid::from_utf8(": "), summary_fmt]]
         });
+        metagrid.align_cells(|_| ElemAlign::Center);
+        return metagrid;
     }
 
-    if rank == 0 {
-        return Metagrid::from_scalar(data[0].fmt_grid(params));
+    let mut layout_shape = Cow::Borrowed(shape);
+    if !T::LIST_SAME_LINE && rank == 1 {
+        // Rank-1 arrays of multivectors are arranged as if they have shape [n 1].
+        layout_shape.to_mut().push(1);
+    } else if T::COMPRESS_LIST_GRID && rank >= 1 {
+        // Rank-1+ arrays of text are arranged with rank-1 subarrays "compressed" into strings.
+        layout_shape.to_mut()[rank - 1] = 1;
     }
 
     let cells = T::fmt_elems(data, shape, params);
     assert_eq!(cells.len(), layout_shape.iter().product::<usize>());
 
     let mut iter = cells.into_iter();
-    let metagrid = arrange_2d(&mut iter, layout_shape);
+    let mut metagrid = arrange_2d(&mut iter, &layout_shape);
     assert!(
         iter.next().is_none(),
         "arrange_2d did not consume entire iterator"
     );
+
+    if T::BOX_LINES && (rank > 1 || params.multiline) {
+        metagrid.align_cells(|_| T::ALIGNMENT);
+        add_grid_dividers(&mut metagrid, &layout_shape);
+    } else {
+        add_grid_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
+        metagrid.align_cells(|_| T::ALIGNMENT);
+    }
+
     metagrid
 }
 
@@ -655,7 +631,7 @@ fn fmt_array<T: ArrayValue>(
 /// This is accomplished by recursively arranging the sub-arrays,
 /// then combining the resulting grids either horizontally or vertically
 /// depending on the rank of the current recursion level.
-fn arrange_2d<T: Clone>(cells: &mut impl ExactSizeIterator<Item = T>, shape: &[usize]) -> Grid<T> {
+fn arrange_2d<T: Clone>(cells: &mut impl Iterator<Item = T>, shape: &[usize]) -> Grid<T> {
     match *shape {
         [] => return Grid::from_scalar(cells.next().unwrap()),
         [len] => return Grid::from_row(cells.take(len).collect()),
@@ -679,8 +655,106 @@ fn arrange_2d<T: Clone>(cells: &mut impl ExactSizeIterator<Item = T>, shape: &[u
     metagrid
 }
 
-// TODO: This logic ought to be much closer to the code for adding grid lines to arrays of boxes.
-fn add_spacing(metagrid: &mut Metagrid, shape: &[usize], separation: usize) {
+fn fmt_ffi(pointer: &crate::MetaPtr) -> Grid {
+    let mut ffi_type = pointer.ty.to_string();
+    if ffi_type.len() > 20 {
+        ffi_type = "{…}".to_string();
+    }
+    let s = format!("0x{:x}: {}", pointer.ptr, ffi_type);
+    Grid::from_utf8(&s)
+}
+
+fn fmt_empty_list<T: GridFmt>() -> Grid {
+    let (left, right) = T::GRID_FMT_DELIMS;
+    let inner = T::EMPTY_LIST_INNER;
+    let mut row = vec![left];
+    row.extend(inner.chars());
+    row.push(right);
+    Grid::from_utf32(row)
+}
+
+fn fmt_mapling<T: GridFmt>(scalar: &T, key: &Value, params: GridFmtParams) -> Grid {
+    let mut metagrid = Metagrid::from_row(vec![
+        key.fmt_grid(params),
+        Grid::from_utf8(" → "),
+        scalar.fmt_grid(params),
+    ]);
+    let height = metagrid.cells().map(|g| g.len_0()).max().unwrap();
+    for grid in &mut metagrid.0[0] {
+        grid.ensure_height(height, true);
+    }
+    metagrid.flatten()
+}
+
+fn fmt_map<T: ArrayValue>(array: &Array<T>, keys: &MapKeys, params: GridFmtParams) -> Metagrid {
+    let mut metagrid = Metagrid::new();
+    for (key, value) in array.map_kv() {
+        let key = key.fmt_grid(params);
+        let arrow = Grid::from_utf8(" → ");
+        let value = value.fmt_grid(params);
+        metagrid.push(vec![key, arrow, value]);
+    }
+    if metagrid.is_empty() {
+        return fmt_empty_map(array, keys);
+    }
+
+    for row in metagrid.rows_mut() {
+        let height = row.iter().map(|g| g.len_0()).max().unwrap();
+        for grid in row {
+            grid.ensure_height(height, true);
+        }
+    }
+
+    metagrid.align_cells(|x| {
+        if x == 0 {
+            keys.keys.alignment()
+        } else {
+            T::ALIGNMENT
+        }
+    });
+
+    metagrid
+}
+
+fn fmt_empty_map<T: ArrayValue>(array: &Array<T>, keys: &MapKeys) -> Metagrid {
+    let mut keys_row_shape = keys.keys.shape.clone();
+    keys_row_shape.make_row();
+    let mut row = shape_row(&keys_row_shape, keys.keys.domain_symbol());
+    row.extend([' ', '→', ' ']);
+    let mut value_row_shape = array.shape.clone();
+    value_row_shape.make_row();
+    row.extend(shape_row(&value_row_shape, array.domain_symbol()));
+    Metagrid::from_scalar(Grid::from_utf32(row))
+}
+
+fn fmt_soa(rows: &[(&EcoString, &Value)]) -> Metagrid {
+    let mut metagrid = Metagrid::new();
+    let mut labels_row = Vec::with_capacity(rows.len());
+    for (label, _) in rows {
+        labels_row.push(Grid::from_utf8(label));
+    }
+    metagrid.push(labels_row);
+    let row_params = GridFmtParams {
+        label: true,
+        soa_row: true,
+        ..Default::default()
+    };
+    for i in 0..rows[0].1.row_count() {
+        let mut metarow = Vec::with_capacity(rows.len());
+        for (_, val) in rows {
+            metarow.push(val.row(i).fmt_grid(row_params));
+        }
+        metagrid.push(metarow);
+    }
+
+    // TODO: Should the data be aligned before adding the label row,
+    // so that labels can be aligned separately in a second pass?
+    metagrid.align_cells(|x| rows[x].1.alignment());
+    add_soa_dividers(&mut metagrid);
+    metagrid
+}
+
+fn add_grid_spacing(metagrid: &mut Metagrid, shape: &[usize], separation: usize) {
     for x in (1..metagrid.len_1()).rev() {
         let spacing = separation + count_dividers(x - 1, shape, 0);
         let g = Grid::from_scalar_shape(' ', (1, spacing));
@@ -707,76 +781,40 @@ pub enum ElemAlign {
     DelimOrLeft(&'static [char]),
 }
 
-fn synthesize_grid(
-    mut metagrid: Metagrid,
-    shape: &[usize],
-    first_align: ElemAlign,
-    main_align: ElemAlign,
-    is_soa: bool,
-    box_lines: bool,
-) -> Grid {
-    assert!(metagrid.is_rectangular());
-    let metagrid_height = metagrid.len_0();
-    let metagrid_width = metagrid.len_1();
+fn add_grid_dividers(metagrid: &mut Metagrid, shape: &[usize]) {
+    let (width, height) = (metagrid.len_1(), metagrid.len_0());
 
-    // Pad each metagrid cell to its row's max height and column's max width
-    for y in 0..metagrid_height {
-        metagrid.align_row(y);
-    }
-    for x in 0..metagrid_width {
-        let alignment = if x == 0 { first_align } else { main_align };
-        metagrid.align_column(x, alignment);
-    }
-    assert!(metagrid.is_meta_rectangular());
-
-    if box_lines {
-        // If the outermost axis (in each direction) has length 1,
-        // it gets a trailing gridline to disambiguate.
-        let trailing_divider = |parity| {
-            let mut axes = shape.iter().rev().skip(parity).step_by(2);
-            if axes.next_back() == Some(&1) {
-                Line::trailing(axes.count())
-            } else {
-                &[]
-            }
-        };
-
-        let (width, height) = (metagrid.len_1(), metagrid.len_0());
-
-        if !is_soa {
-            // Add rank dividers between every column
-            let col_spacing = |x| {
-                if x == width {
-                    trailing_divider(0)
-                } else {
-                    Line::set(count_dividers(x - 1, shape, 0))
-                }
-            };
-            // Add rank dividers between every row
-            let row_spacing = |y| {
-                if y == height {
-                    trailing_divider(1)
-                } else {
-                    Line::set(count_dividers(y - 1, shape, 1))
-                }
-            };
-            metagrid.add_dividers(col_spacing, row_spacing);
-        } else {
-            // Add single-line dividers between every column
-            let col_spacing = |x| {
-                if x == width {
-                    trailing_divider(0)
-                } else {
-                    &[Line::Single]
-                }
-            };
-            // Add a single-line divider after the FIRST row (the labels)
-            let row_spacing = |y| if y == 1 { &[Line::Single][..] } else { &[] };
-            metagrid.add_dividers(col_spacing, row_spacing);
+    let spacing = |i: usize, len: usize, parity: usize| {
+        if i < len {
+            return Line::set(count_dividers(i - 1, shape, parity));
         }
-    }
 
-    metagrid.flatten()
+        // Determine whether the outermost axis (in each direction) has length 1.
+        let mut axes = shape.iter().rev().skip(parity).step_by(2);
+        if axes.next_back() == Some(&1) {
+            // If so, that axis gets a trailing gridline to disambiguate.
+            Line::trailing(axes.count())
+        } else {
+            &[]
+        }
+    };
+    metagrid.add_dividers(|x| spacing(x, width, 0), |y| spacing(y, height, 1));
+}
+
+fn add_soa_dividers(metagrid: &mut Metagrid) {
+    let width = metagrid.len_1();
+
+    let col_spacing = |x| {
+        if x < width {
+            &[Line::Single]
+        } else if x == 1 {
+            Line::trailing(0)
+        } else {
+            &[]
+        }
+    };
+    let row_spacing = |y| if y == 1 { &[Line::Single] } else { &[][..] };
+    metagrid.add_dividers(col_spacing, row_spacing);
 }
 
 fn should_outline<T: ArrayValue>(params: &GridFmtParams, rank: usize) -> bool {

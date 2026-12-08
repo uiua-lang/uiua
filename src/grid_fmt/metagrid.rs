@@ -256,6 +256,17 @@ impl Metagrid<char> {
         true
     }
 
+    pub fn align_cells(&mut self, column_alignment_fn: impl Fn(usize) -> ElemAlign) {
+        assert!(self.is_rectangular());
+        for y in 0..self.len_0() {
+            self.align_row(y);
+        }
+        for x in 0..self.len_1() {
+            self.align_column(x, column_alignment_fn(x));
+        }
+        assert!(self.is_meta_rectangular());
+    }
+
     pub fn align_row(&mut self, i0: usize) {
         let meta_row = &mut self.0[i0];
         let height = meta_row.iter().map(Grid::len_0).max().unwrap_or(0);

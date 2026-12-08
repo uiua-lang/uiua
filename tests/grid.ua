@@ -149,13 +149,28 @@ $               ┘
 $ ┌─
 $   foo │bar
 $   ────┼───
-$   "Aa"│0
-$   "Bb"│1
-$   "Cc"│2
-$   "Dd"│3
-$   "Ee"│4
+$   "Aa"│  0
+$   "Bb"│  1
+$   "Cc"│  2
+$   "Dd"│  3
+$   "Ee"│  4
 $            ┘
 ⍤Snapshot □₂ ⊓$foo$bar ⊸≡⌞+"Aa" ⇡5
+
+# More complex SoA
+$ ┌─
+$   foo │ bar   │        baz
+$   ────┼───────┼─────────────────────
+$   "Aa"│   1   │□start: []
+$   "Bb"│   2.72│        □¤0
+$   "Cc"│   7.39│        □0 1
+$   "Dd"│  20.09│        □0 1 2
+$   "Ee"│  54.6 │        □0 1 2 3
+$   "Ff"│ 148.41│        □0 1 2 3 4
+$   "Gg"│ 403.43│        □0 1 2 3 4 5
+$   "Hh"│1096.63│  □end: 0 1 2 3 4 5 6
+$                                      ┘
+⍤Snapshot ⊃{$foo +¤"Aa"|$bar ⁅₂ₑ|$baz ⍜(∩°□⊃⊢⊣|⊓$start$end) ⍚⇡} ⇡8
 
 # "Compressed" string layout rules out SoA formatting for rank-1 text arrays
 $ ┌─
@@ -186,16 +201,15 @@ $   "Ee"│
 $                        ┘
 ⍤Snapshot □₂ ⊓$foo$bar ≡⌞+"Aa" ⊸↙5 ⇡6
 
-# Hashmap rules out SoA formatting
+# Hashmap blocks SoA formatting (because SoA formatting would hide the keys)
 $ ┌─
-$   ╭─ foo     │bar
-$     @a → @a  │0 1 2 3
-$     @b → @b  │
-$     @c → @c  │
-$     @d → @d  │
-$             ╯│
-$                       ┘
-⍤Snapshot □₂ ˙map ⊓$foo$bar ⊸+@a ⇡4
+$   foo  │bar
+$   0 → 0│0 1 2 3
+$   1 → 1│
+$   2 → 2│
+$   3 → 3│
+$                 ┘
+⍤Snapshot □₂ ˙map ⊃$foo$bar ⇡4
 
 # Rank-2 cells are separated horizontally, including for unequal dimensions
 $ ╭─
@@ -388,6 +402,27 @@ $                                                                               
 ⍤Snapshot ⊂↯5W⁅∿⇡5e3 $ [5005 ℝ: ◴ W ¯1 0 1 ⧆ 5 1662 1676 1662]
 
 ⍤Snapshot ♭ ⊂@\W ↯900 "coffee" $ [5406 𝕌: ◴ @\W @c @e @f @o ⧆ 6 900 1800 1800 900]
+
+# Maplings
+
+$ 1234 → 5678
+⍤Snapshot map 1234 5678
+
+$      ╭─
+$      ╷ 0 1  2  3
+$ 5 → □  4 5  6  7
+$        8 9 10 11
+$                  ╯
+⍤Snapshot map 5 □°△3_4
+
+$ ╭─                 
+$ ╷  0  1  2  3      
+$    4  5  6  7      
+$    8  9 10 11   → 0
+$   12 13 14 15      
+$               ╯    
+⍤⊸Snapshot °¤↙1 map °△2_4_4 0_0
+⍤Snapshot °¤ map ∩¤ °△4_4 0
 
 Roundtrip!     ← ⍤⟜≍⊃(|0 pretty^0||0 ¤(repr°□₁)^!^0)
 RoundtripRepr! ← ⍤⟜≍⊃(|0 repr^0||0 (repr°□₁)^!^0)

@@ -581,50 +581,66 @@ where
                 let data = cowslice![default.unwrap_or(identity); row_len];
                 return Ok(Array::new(arr.shape, data));
             }
-            let sliced = arr.data.as_mut_slice();
-            let (acc, rest) = sliced.split_at_mut(row_len);
-            if let Some(default) = default {
-                for acc in &mut *acc {
-                    *acc = f(default, *acc);
+            arr.data.split_off_modify(row_len, |acc, rest| {
+                if let Some(default) = default {
+                    for acc in &mut *acc {
+                        *acc = f(default, *acc);
+                    }
                 }
-            }
-            rest.chunks_exact(row_len).fold(acc, |acc, row| {
-                for (a, b) in acc.iter_mut().zip(row) {
-                    *a = f(*a, *b);
+                for row in rest.chunks_exact(row_len) {
+                    for (a, b) in acc.iter_mut().zip(row) {
+                        *a = f(*a, *b);
+                    }
                 }
-                acc
             });
-            arr.data.truncate(row_len);
             arr
         }
         (_, depth) => {
             let chunk_count: usize = arr.shape[..depth].iter().product();
             let chunk_len: usize = arr.shape[depth..].iter().product();
             let chunk_row_len: usize = arr.shape[depth + 1..].iter().product();
-            let data_slice = arr.data.as_mut_slice();
             if chunk_len == 0 {
                 let val = default.unwrap_or(identity);
                 arr.data = cowslice![val; chunk_count * chunk_row_len];
             } else {
-                for c in 0..chunk_count {
-                    let chunk_start = c * chunk_len;
-                    let chunk = &mut data_slice[chunk_start..][..chunk_len];
-                    let (acc, rest) = chunk.split_at_mut(chunk_row_len);
-                    if let Some(default) = default {
-                        for acc in &mut *acc {
-                            *acc = f(default, *acc);
+                let output_len = chunk_count * chunk_row_len;
+                arr.data.split_off_modify(output_len, |output, rest| {
+                    for c in 0..chunk_count {
+                        let start = c * chunk_len;
+                        let next = start + chunk_row_len;
+                        let end = start + chunk_len;
+                        let output_start = c * chunk_row_len;
+                        let output_end = output_start + chunk_row_len;
+                        if start < output_len {
+                            output.copy_within(start..next, output_start);
+                        } else {
+                            output[output_start..output_end]
+                                .copy_from_slice(&rest[start - output_len..next - output_len]);
+                        }
+                        let (done, unread) = output.split_at_mut(output_end);
+                        let acc = &mut done[output_start..];
+                        if let Some(default) = default {
+                            for acc in &mut *acc {
+                                *acc = f(default, *acc);
+                            }
+                        }
+                        // Input sections can straddle the output prefix and the borrowed remainder
+                        let prefix = if next < output_len {
+                            &unread[next - output_end..end.min(output_len) - output_end]
+                        } else {
+                            &[]
+                        };
+                        let suffix =
+                            &rest[next.saturating_sub(output_len)..end.saturating_sub(output_len)];
+                        for row in (prefix.chunks_exact(chunk_row_len))
+                            .chain(suffix.chunks_exact(chunk_row_len))
+                        {
+                            for (a, b) in acc.iter_mut().zip(row) {
+                                *a = f(*a, *b);
+                            }
                         }
                     }
-                    rest.chunks_exact_mut(chunk_row_len).fold(acc, |acc, row| {
-                        for (a, b) in acc.iter_mut().zip(row) {
-                            *a = f(*a, *b);
-                        }
-                        acc
-                    });
-                    data_slice
-                        .copy_within(chunk_start..chunk_start + chunk_row_len, c * chunk_row_len);
-                }
-                arr.data.truncate(chunk_count * chunk_row_len);
+                });
             }
             arr.shape.remove(depth);
             arr

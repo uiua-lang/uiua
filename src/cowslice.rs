@@ -250,6 +250,27 @@ impl<T: Clone> CowSlice<T> {
             data.truncate(data.len() - (end - start));
         })
     }
+    /// Split an array and modify the remaining data with the split off data
+    ///
+    /// Never reallocates more than `at`.
+    pub(crate) fn split_off_modify<R>(
+        &mut self,
+        at: usize,
+        f: impl FnOnce(&mut [T], &[T]) -> R,
+    ) -> R {
+        if self.data.is_unique() {
+            let (a, b) = self.as_mut_slice().split_at_mut(at);
+            let res = f(a, b);
+            self.truncate(at);
+            res
+        } else {
+            let (a, b) = self.split_at(at);
+            let mut new = Self::from(a);
+            let res = f(new.as_mut_slice(), b);
+            *self = new;
+            res
+        }
+    }
     /// Pushes all elements in an array to the buffer.
     #[track_caller]
     pub fn extend_from_array<const N: usize>(&mut self, array: [T; N]) {

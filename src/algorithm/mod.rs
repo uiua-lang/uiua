@@ -61,7 +61,10 @@ impl ValueAcc {
         match &mut self.acc {
             Ok(acc) => env.with_removed_fill(|env| acc.append(row, false, env.ctx())),
             Err(cap) => {
-                val_as_arr!(&mut row, |a| a.data.reserve_min(*cap * a.element_count()));
+                let capacity =
+                    validate_size_impl(row.elem_size(), row.shape.iter().copied().chain([*cap]))
+                        .map_err(|e| env.error(e))?;
+                val_as_arr!(&mut row, |a| a.data.reserve_min(capacity));
                 row.fix();
                 self.acc = Ok(row);
                 Ok(())

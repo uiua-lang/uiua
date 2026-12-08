@@ -747,8 +747,9 @@ impl<T: ArrayValue> Array<T> {
         if abs_count.fract() == 0.0 && count >= 0.0 {
             return self.keep_scalar_integer(abs_count as usize, env);
         }
-        let new_row_count = validate_size::<T>(
-            [(abs_count * self.row_count() as f64).round() as usize],
+        let new_row_count = (abs_count * self.row_count() as f64).round() as usize;
+        validate_size::<T>(
+            (self.shape.iter().skip(1).copied()).chain([new_row_count]),
             env,
         )?;
         self = self.keep_scalar_real_impl(new_row_count);

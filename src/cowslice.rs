@@ -197,7 +197,7 @@ impl<T: Clone> CowSlice<T> {
     }
     /// Clear the buffer
     pub fn clear(&mut self) {
-        if self.is_unique() {
+        if self.is_unique() && self.end == self.data.len() as u32 {
             self.modify(|vec| vec.clear());
         } else {
             self.data = EcoVec::new();

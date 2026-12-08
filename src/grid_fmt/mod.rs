@@ -188,6 +188,7 @@ impl GridFmt for Boxed {
             if val.rank() == 0
                 || val.rank() == 1 && matches!(val, Value::Char(_))
                 || value_requires_summary(val)
+                || val.is_map()
             {
                 return None;
             }
@@ -240,9 +241,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
 
             let metagrid = if let Some(keys) = &self.meta.map_keys {
                 fmt_map(self, keys, params)
-            } else if let Some(rows) = T::soa_rows(self)
-                && !rows.iter().any(|(_, val)| val.is_map())
-            {
+            } else if let Some(rows) = T::soa_rows(self) {
                 fmt_soa(&rows)
             } else {
                 fmt_array(self, params)

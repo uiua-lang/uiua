@@ -201,16 +201,15 @@ $   "Ee"│
 $                        ┘
 ⍤Snapshot □₂ ⊓$foo$bar ≡⌞+"Aa" ⊸↙5 ⇡6
 
-# Hashmap rules out SoA formatting
+# Hashmap blocks SoA formatting (because SoA formatting would hide the keys)
 $ ┌─
-$   ╭─ foo     │bar
-$     @a → @a  │0 1 2 3
-$     @b → @b  │
-$     @c → @c  │
-$     @d → @d  │
-$             ╯│
-$                       ┘
-⍤Snapshot □₂ ˙map ⊓$foo$bar ⊸+@a ⇡4
+$   foo  │bar
+$   0 → 0│0 1 2 3
+$   1 → 1│
+$   2 → 2│
+$   3 → 3│
+$                 ┘
+⍤Snapshot □₂ ˙map ⊃$foo$bar ⇡4
 
 # Rank-2 cells are separated horizontally, including for unequal dimensions
 $ ╭─

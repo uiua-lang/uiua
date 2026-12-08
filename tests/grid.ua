@@ -404,6 +404,27 @@ $                                                                               
 
 ⍤Snapshot ♭ ⊂@\W ↯900 "coffee" $ [5406 𝕌: ◴ @\W @c @e @f @o ⧆ 6 900 1800 1800 900]
 
+# Maplings
+
+$ 1234 → 5678
+⍤Snapshot map 1234 5678
+
+$      ╭─
+$      ╷ 0 1  2  3
+$ 5 → □  4 5  6  7
+$        8 9 10 11
+$                  ╯
+⍤Snapshot map 5 □°△3_4
+
+$ ╭─                 
+$ ╷  0  1  2  3      
+$    4  5  6  7      
+$    8  9 10 11   → 0
+$   12 13 14 15      
+$               ╯    
+⍤⊸Snapshot °¤↙1 map °△2_4_4 0_0
+⍤Snapshot °¤ map ∩¤ °△4_4 0
+
 Roundtrip!     ← ⍤⟜≍⊃(|0 pretty^0||0 ¤(repr°□₁)^!^0)
 RoundtripRepr! ← ⍤⟜≍⊃(|0 repr^0||0 (repr°□₁)^!^0)
 

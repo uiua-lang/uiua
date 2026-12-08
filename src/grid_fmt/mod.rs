@@ -11,6 +11,7 @@ use ecow::EcoString;
 
 use crate::{
     ArrayMeta, Complex, Primitive,
+    algorithm::map::MapKeys,
     array::{Array, ArrayValue},
     boxed::Boxed,
     terminal_size, val_as_arr,
@@ -216,8 +217,22 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
         let mut outlined = false;
         let mut grid = if let Some(pointer) = self.meta.pointer.as_ref() {
             fmt_ffi(pointer)
-        } else if self.rank() == 0 && !self.is_map() {
-            fmt_scalar(&self.data[0], params, self.rank())
+        } else if let Some(scalar) = self.as_scalar() {
+            let params = GridFmtParams {
+                parent_rank: 0,
+                ..params
+            };
+            if self.is_map() {
+                let key = {
+                    let mut iter = self.map_kv();
+                    let kv = iter.next().expect("maplings should have exactly one key");
+                    assert_eq!(iter.next(), None, "maplings should have exactly one key");
+                    kv.0
+                };
+                fmt_mapling(scalar, &key, params)
+            } else {
+                scalar.fmt_grid(params)
+            }
         } else if self.shape == [0] && !self.is_map() {
             fmt_empty_list::<T>()
         } else {
@@ -235,34 +250,31 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
 
             let mut grid = metagrid.flatten();
 
-            let is_mapling = self.is_map() && self.rank() == 0;
-            if !is_mapling {
-                if should_outline::<T>(&params, self.rank())
-                    && !(params.label
-                        && self.meta.label.is_some()
-                        && self.rank() == 1
-                        && params.parent_rank == 0
-                        && params.max_boxed_rank > 0
-                        && !T::COMPRESS_LIST_GRID)
-                {
-                    outlined = true;
-                    let list_brackets = if is_summary || self.is_map() {
-                        ('[', ']')
-                    } else {
-                        T::GRID_FMT_DELIMS
-                    };
-                    outline_grid(
-                        &mut grid,
-                        &self.shape,
-                        &params,
-                        is_summary,
-                        T::BOX_LINES,
-                        T::COMPRESS_LIST_GRID,
-                        list_brackets,
-                    );
-                } else if !T::BOX_LINES && !is_summary {
-                    disambiguate_fixed(&mut grid, &self.shape, &params, T::COMPRESS_LIST_GRID)
-                }
+            if should_outline::<T>(&params, self.rank())
+                && !(params.label
+                    && self.meta.label.is_some()
+                    && self.rank() == 1
+                    && params.parent_rank == 0
+                    && params.max_boxed_rank > 0
+                    && !T::COMPRESS_LIST_GRID)
+            {
+                outlined = true;
+                let list_brackets = if is_summary || self.is_map() {
+                    ('[', ']')
+                } else {
+                    T::GRID_FMT_DELIMS
+                };
+                outline_grid(
+                    &mut grid,
+                    &self.shape,
+                    &params,
+                    is_summary,
+                    T::BOX_LINES,
+                    T::COMPRESS_LIST_GRID,
+                    list_brackets,
+                );
+            } else if !T::BOX_LINES && !is_summary {
+                disambiguate_fixed(&mut grid, &self.shape, &params, T::COMPRESS_LIST_GRID)
             }
             grid
         };
@@ -612,11 +624,6 @@ fn fmt_ffi(pointer: &crate::MetaPtr) -> Grid {
     Grid::from_utf8(&s)
 }
 
-fn fmt_scalar<T: GridFmt>(value: &T, mut params: GridFmtParams, parent_rank: usize) -> Grid {
-    params.parent_rank = parent_rank;
-    value.fmt_grid(params)
-}
-
 fn fmt_empty_list<T: GridFmt>() -> Grid {
     let (left, right) = T::GRID_FMT_DELIMS;
     let inner = T::EMPTY_LIST_INNER;
@@ -626,11 +633,20 @@ fn fmt_empty_list<T: GridFmt>() -> Grid {
     Grid::from_utf32(row)
 }
 
-fn fmt_map<T: ArrayValue>(
-    array: &Array<T>,
-    keys: &crate::algorithm::map::MapKeys,
-    params: GridFmtParams,
-) -> Metagrid {
+fn fmt_mapling<T: GridFmt>(scalar: &T, key: &Value, params: GridFmtParams) -> Grid {
+    let mut metagrid = Metagrid::from_row(vec![
+        key.fmt_grid(params),
+        Grid::from_utf8(" → "),
+        scalar.fmt_grid(params),
+    ]);
+    let height = metagrid.cells().map(|g| g.len_0()).max().unwrap();
+    for grid in &mut metagrid.0[0] {
+        grid.ensure_height(height, true);
+    }
+    metagrid.flatten()
+}
+
+fn fmt_map<T: ArrayValue>(array: &Array<T>, keys: &MapKeys, params: GridFmtParams) -> Metagrid {
     let mut metagrid = Metagrid::new();
     for (key, value) in array.map_kv() {
         let key = key.fmt_grid(params);
@@ -640,6 +656,13 @@ fn fmt_map<T: ArrayValue>(
     }
     if metagrid.is_empty() {
         return fmt_empty_map(array, keys);
+    }
+
+    for row in metagrid.rows_mut() {
+        let height = row.iter().map(|g| g.len_0()).max().unwrap();
+        for grid in row {
+            grid.ensure_height(height, true);
+        }
     }
 
     metagrid.align_cells(|x| {
@@ -653,10 +676,7 @@ fn fmt_map<T: ArrayValue>(
     metagrid
 }
 
-fn fmt_empty_map<T: ArrayValue>(
-    array: &Array<T>,
-    keys: &crate::algorithm::map::MapKeys,
-) -> Metagrid {
+fn fmt_empty_map<T: ArrayValue>(array: &Array<T>, keys: &MapKeys) -> Metagrid {
     let mut keys_row_shape = keys.keys.shape.clone();
     keys_row_shape.make_row();
     let mut row = shape_row(&keys_row_shape, keys.keys.domain_symbol());

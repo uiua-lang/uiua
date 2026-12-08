@@ -88,23 +88,8 @@ impl<T: ArrayValue> Array<T> {
                 return Array::new([item_count, depth], EcoVec::new());
             }
             let item_size: usize = self.shape[depth..].iter().product();
-            let mut indices: Vec<(Vec<f64>, usize)> = Vec::new();
-            let mut curr = vec![0.0; depth];
-            let mut offset = 0;
-            'outer: loop {
-                indices.push((curr.clone(), offset));
-                offset += 1;
-                for (c, s) in curr.iter_mut().zip(&self.shape).rev() {
-                    *c += 1.0;
-                    if *c as usize == *s {
-                        *c = 0.0;
-                    } else {
-                        continue 'outer;
-                    }
-                }
-                break;
-            }
-            indices.par_sort_by(|&(_, ai), &(_, bi)| {
+            let mut indices: Vec<usize> = (0..item_count).collect();
+            indices.par_sort_by(|&ai, &bi| {
                 (self.data[ai * item_size..][..item_size].iter())
                     .zip(&self.data[bi * item_size..][..item_size])
                     .map(|(a, b)| {
@@ -117,7 +102,13 @@ impl<T: ArrayValue> Array<T> {
                     .find(|x| x != &Ordering::Equal)
                     .unwrap_or(Ordering::Equal)
             });
-            let data: EcoVec<f64> = indices.into_iter().flat_map(|(is, _)| is).collect();
+            let index_shape = Shape::from(&self.shape[..depth]);
+            let mut coords = Vec::with_capacity(depth);
+            let mut data = EcoVec::with_capacity(item_count * depth);
+            for index in indices {
+                index_shape.flat_to_dims(index, &mut coords);
+                data.extend(coords.iter().map(|&i| i as f64));
+            }
             Array::new([item_count, depth], data)
         } else {
             if self.row_count() == 0 {

@@ -221,42 +221,19 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
         } else if self.shape == [0] && !self.is_map() {
             fmt_empty_list::<T>()
         } else {
-            let mut map_key_align: Option<ElemAlign> = None;
             let is_summary = requires_summary::<T>(&self.shape);
-            let mut is_soa = false;
 
             let metagrid = if let Some(keys) = &self.meta.map_keys {
-                map_key_align = Some(keys.keys.alignment());
-                let metagrid = fmt_map(self, params);
-                if metagrid.is_empty() {
-                    fmt_empty_map(self, keys)
-                } else {
-                    metagrid
-                }
+                fmt_map(self, keys, params)
             } else if let Some(rows) = T::soa_rows(self)
                 && !rows.iter().any(|(_, val)| val.is_map())
             {
-                is_soa = true;
                 fmt_soa(&rows)
             } else {
                 fmt_array(self, params)
             };
 
-            let main_align = if is_summary {
-                ElemAlign::Center
-            } else {
-                T::ALIGNMENT
-            };
-
-            let box_lines = T::BOX_LINES && !self.is_map() && (self.rank() > 1 || params.multiline);
-            let mut grid = synthesize_grid(
-                metagrid,
-                &self.shape,
-                map_key_align.unwrap_or(main_align),
-                main_align,
-                is_soa,
-                box_lines,
-            );
+            let mut grid = metagrid.flatten();
 
             let is_mapling = self.is_map() && self.rank() == 0;
             if !is_mapling {
@@ -527,25 +504,20 @@ fn value_requires_summary(val: &Value) -> bool {
 ///  - making a summary, if appropriate
 ///  - iterating over the array's contents and formatting each scalar into a Grid
 ///  - reshaping the N-dimensional collection of formatted values into a 2-dimensional (meta)grid
-///  - Adding whitespace to separate elements, if appropriate
+///  - putting either whitespace or grid lines between elements
+///  - ensuring the metagrid is meta-rectangular
 fn fmt_array<T: ArrayValue>(array: &Array<T>, mut params: GridFmtParams) -> Metagrid {
     let data = &array.data;
     let shape = &array.shape;
-
     let rank = array.rank();
-    params.parent_rank = rank;
-
-    let mut layout_shape = Cow::Borrowed(shape);
-    if !T::LIST_SAME_LINE && rank == 1 {
-        // Rank-1 arrays of multivectors are arranged as if they have shape [n 1].
-        layout_shape.to_mut().push(1);
-    } else if T::COMPRESS_LIST_GRID && rank >= 1 {
-        // Rank-1+ arrays of text are arranged with rank-1 subarrays "compressed" into strings.
-        layout_shape.to_mut()[rank - 1] = 1;
-    }
 
     if data.is_empty() {
         return Metagrid::from_scalar(Grid::from_utf32(shape_row(shape, T::SYMBOL)));
+    }
+
+    params.parent_rank = rank;
+    if rank == 0 {
+        return Metagrid::from_scalar(data[0].fmt_grid(params));
     }
 
     if requires_summary::<T>(shape)
@@ -554,15 +526,22 @@ fn fmt_array<T: ArrayValue>(array: &Array<T>, mut params: GridFmtParams) -> Meta
         let shape_fmt = Grid::from_utf32(shape_row(shape, T::domain_symbol(data)));
         let multiline = rank > 1;
         let summary_fmt = summary.to_grid(multiline);
-        return Grid(if multiline {
+        let mut metagrid = Grid(if multiline {
             vec![vec![shape_fmt], vec![summary_fmt]]
         } else {
             vec![vec![shape_fmt, Grid::from_utf8(": "), summary_fmt]]
         });
+        metagrid.align_cells(|_| ElemAlign::Center);
+        return metagrid;
     }
 
-    if rank == 0 {
-        return Metagrid::from_scalar(data[0].fmt_grid(params));
+    let mut layout_shape = Cow::Borrowed(shape);
+    if !T::LIST_SAME_LINE && rank == 1 {
+        // Rank-1 arrays of multivectors are arranged as if they have shape [n 1].
+        layout_shape.to_mut().push(1);
+    } else if T::COMPRESS_LIST_GRID && rank >= 1 {
+        // Rank-1+ arrays of text are arranged with rank-1 subarrays "compressed" into strings.
+        layout_shape.to_mut()[rank - 1] = 1;
     }
 
     let cells = T::fmt_elems(data, shape, params);
@@ -575,8 +554,12 @@ fn fmt_array<T: ArrayValue>(array: &Array<T>, mut params: GridFmtParams) -> Meta
         "arrange_2d did not consume entire iterator"
     );
 
-    if !T::BOX_LINES || (rank == 1 && !params.multiline) {
-        add_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
+    if T::BOX_LINES && (rank > 1 || params.multiline) {
+        metagrid.align_cells(|_| T::ALIGNMENT);
+        add_grid_dividers(&mut metagrid, &layout_shape);
+    } else {
+        add_grid_spacing(&mut metagrid, &layout_shape, T::SEPARATION);
+        metagrid.align_cells(|_| T::ALIGNMENT);
     }
 
     metagrid
@@ -643,7 +626,11 @@ fn fmt_empty_list<T: GridFmt>() -> Grid {
     Grid::from_utf32(row)
 }
 
-fn fmt_map<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Metagrid {
+fn fmt_map<T: ArrayValue>(
+    array: &Array<T>,
+    keys: &crate::algorithm::map::MapKeys,
+    params: GridFmtParams,
+) -> Metagrid {
     let mut metagrid = Metagrid::new();
     for (key, value) in array.map_kv() {
         let key = key.fmt_grid(params);
@@ -651,6 +638,18 @@ fn fmt_map<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Metagrid {
         let value = value.fmt_grid(params);
         metagrid.push(vec![key, arrow, value]);
     }
+    if metagrid.is_empty() {
+        return fmt_empty_map(array, keys);
+    }
+
+    metagrid.align_cells(|x| {
+        if x == 0 {
+            keys.keys.alignment()
+        } else {
+            T::ALIGNMENT
+        }
+    });
+
     metagrid
 }
 
@@ -687,11 +686,15 @@ fn fmt_soa(rows: &[(&EcoString, &Value)]) -> Metagrid {
         }
         metagrid.push(metarow);
     }
+
+    // TODO: Should the data be aligned before adding the label row,
+    // so that labels can be aligned separately in a second pass?
+    metagrid.align_cells(|x| rows[x].1.alignment());
+    add_soa_dividers(&mut metagrid);
     metagrid
 }
 
-// TODO: This logic ought to be much closer to the code for adding grid lines to arrays of boxes.
-fn add_spacing(metagrid: &mut Metagrid, shape: &[usize], separation: usize) {
+fn add_grid_spacing(metagrid: &mut Metagrid, shape: &[usize], separation: usize) {
     for x in (1..metagrid.len_1()).rev() {
         let spacing = separation + count_dividers(x - 1, shape, 0);
         let g = Grid::from_scalar_shape(' ', (1, spacing));
@@ -718,76 +721,40 @@ pub enum ElemAlign {
     DelimOrLeft(&'static [char]),
 }
 
-fn synthesize_grid(
-    mut metagrid: Metagrid,
-    shape: &[usize],
-    first_align: ElemAlign,
-    main_align: ElemAlign,
-    is_soa: bool,
-    box_lines: bool,
-) -> Grid {
-    assert!(metagrid.is_rectangular());
-    let metagrid_height = metagrid.len_0();
-    let metagrid_width = metagrid.len_1();
+fn add_grid_dividers(metagrid: &mut Metagrid, shape: &[usize]) {
+    let (width, height) = (metagrid.len_1(), metagrid.len_0());
 
-    // Pad each metagrid cell to its row's max height and column's max width
-    for y in 0..metagrid_height {
-        metagrid.align_row(y);
-    }
-    for x in 0..metagrid_width {
-        let alignment = if x == 0 { first_align } else { main_align };
-        metagrid.align_column(x, alignment);
-    }
-    assert!(metagrid.is_meta_rectangular());
-
-    if box_lines {
-        // If the outermost axis (in each direction) has length 1,
-        // it gets a trailing gridline to disambiguate.
-        let trailing_divider = |parity| {
-            let mut axes = shape.iter().rev().skip(parity).step_by(2);
-            if axes.next_back() == Some(&1) {
-                Line::trailing(axes.count())
-            } else {
-                &[]
-            }
-        };
-
-        let (width, height) = (metagrid.len_1(), metagrid.len_0());
-
-        if !is_soa {
-            // Add rank dividers between every column
-            let col_spacing = |x| {
-                if x == width {
-                    trailing_divider(0)
-                } else {
-                    Line::set(count_dividers(x - 1, shape, 0))
-                }
-            };
-            // Add rank dividers between every row
-            let row_spacing = |y| {
-                if y == height {
-                    trailing_divider(1)
-                } else {
-                    Line::set(count_dividers(y - 1, shape, 1))
-                }
-            };
-            metagrid.add_dividers(col_spacing, row_spacing);
-        } else {
-            // Add single-line dividers between every column
-            let col_spacing = |x| {
-                if x == width {
-                    trailing_divider(0)
-                } else {
-                    &[Line::Single]
-                }
-            };
-            // Add a single-line divider after the FIRST row (the labels)
-            let row_spacing = |y| if y == 1 { &[Line::Single][..] } else { &[] };
-            metagrid.add_dividers(col_spacing, row_spacing);
+    let spacing = |i: usize, len: usize, parity: usize| {
+        if i < len {
+            return Line::set(count_dividers(i - 1, shape, parity));
         }
-    }
 
-    metagrid.flatten()
+        // Determine whether the outermost axis (in each direction) has length 1.
+        let mut axes = shape.iter().rev().skip(parity).step_by(2);
+        if axes.next_back() == Some(&1) {
+            // If so, that axis gets a trailing gridline to disambiguate.
+            Line::trailing(axes.count())
+        } else {
+            &[]
+        }
+    };
+    metagrid.add_dividers(|x| spacing(x, width, 0), |y| spacing(y, height, 1));
+}
+
+fn add_soa_dividers(metagrid: &mut Metagrid) {
+    let width = metagrid.len_1();
+
+    let col_spacing = |x| {
+        if x < width {
+            &[Line::Single]
+        } else if x == 1 {
+            Line::trailing(0)
+        } else {
+            &[]
+        }
+    };
+    let row_spacing = |y| if y == 1 { &[Line::Single] } else { &[][..] };
+    metagrid.add_dividers(col_spacing, row_spacing);
 }
 
 fn should_outline<T: ArrayValue>(params: &GridFmtParams, rank: usize) -> bool {

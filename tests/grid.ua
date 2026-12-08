@@ -149,13 +149,28 @@ $               ┘
 $ ┌─
 $   foo │bar
 $   ────┼───
-$   "Aa"│0
-$   "Bb"│1
-$   "Cc"│2
-$   "Dd"│3
-$   "Ee"│4
+$   "Aa"│  0
+$   "Bb"│  1
+$   "Cc"│  2
+$   "Dd"│  3
+$   "Ee"│  4
 $            ┘
 ⍤Snapshot □₂ ⊓$foo$bar ⊸≡⌞+"Aa" ⇡5
+
+# More complex SoA
+$ ┌─
+$   foo │ bar   │        baz
+$   ────┼───────┼─────────────────────
+$   "Aa"│   1   │□start: []
+$   "Bb"│   2.72│        □¤0
+$   "Cc"│   7.39│        □0 1
+$   "Dd"│  20.09│        □0 1 2
+$   "Ee"│  54.6 │        □0 1 2 3
+$   "Ff"│ 148.41│        □0 1 2 3 4
+$   "Gg"│ 403.43│        □0 1 2 3 4 5
+$   "Hh"│1096.63│  □end: 0 1 2 3 4 5 6
+$                                      ┘
+⍤Snapshot ⊃{$foo +¤"Aa"|$bar ⁅₂ₑ|$baz ⍜(∩°□⊃⊢⊣|⊓$start$end) ⍚⇡} ⇡8
 
 # "Compressed" string layout rules out SoA formatting for rank-1 text arrays
 $ ┌─

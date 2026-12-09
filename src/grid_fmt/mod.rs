@@ -69,12 +69,8 @@ pub trait GridFmt: Sized {
     const BOX_LINES: bool = false;
     /// Whether to allow list elements to be shown on the same line
     const LIST_SAME_LINE: bool = true;
-    /// The minimum number of elements that require a summary
-    const SUMMARY_MIN_ELEMS: usize = 3600;
     /// How to align elements when formatting
     const ALIGNMENT: ElemAlign = ElemAlign::Left;
-    /// The maximum number of distinct elements that can be summarized using the multiset format
-    const SUMMARY_MULTISET_MAX_DISTINCT: usize = 5;
 
     fn fmt_grid(&self, params: GridFmtParams) -> Grid;
     fn grid_string(&self, label: bool) -> String {
@@ -144,7 +140,6 @@ impl GridFmt for Value {
 impl GridFmt for Boxed {
     const EMPTY_LIST_INNER: &'static str = "□";
     const BOX_LINES: bool = true;
-    const SUMMARY_MIN_ELEMS: usize = 1000;
     const ALIGNMENT: ElemAlign = ElemAlign::DelimOrLeft(&[':', ' ']);
     const GRID_FMT_DELIMS: (char, char) = ('{', '}');
 
@@ -187,7 +182,7 @@ impl GridFmt for Boxed {
         for Boxed(val) in &arr.data {
             if val.rank() == 0
                 || val.rank() == 1 && matches!(val, Value::Char(_))
-                || value_requires_summary(val)
+                || val.requires_summary()
                 || val.is_map()
             {
                 return None;
@@ -237,7 +232,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
         } else if self.shape == [0] && !self.is_map() {
             fmt_empty_list::<T>()
         } else {
-            let is_summary = requires_summary::<T>(&self.shape);
+            let is_summary = self.requires_summary();
 
             let metagrid = if let Some(keys) = &self.meta.map_keys {
                 fmt_map(self, keys, params)
@@ -486,6 +481,10 @@ impl<T: ArrayValue> Array<T> {
     fn alignment(&self) -> ElemAlign {
         T::ALIGNMENT
     }
+
+    fn requires_summary(&self) -> bool {
+        <T as Summarize>::requires_summary(self)
+    }
 }
 
 impl Value {
@@ -501,6 +500,10 @@ impl Value {
 
     fn alignment(&self) -> ElemAlign {
         val_as_arr!(self, Array::alignment)
+    }
+
+    fn requires_summary(&self) -> bool {
+        val_as_arr!(self, Array::requires_summary)
     }
 }
 
@@ -532,24 +535,6 @@ fn shape_row(shape: &[usize], symbol: char) -> Vec<char> {
     shape_row
 }
 
-const MAX_RANK: usize = 8;
-
-fn requires_summary<T: ArrayValue>(shape: &[usize]) -> bool {
-    shape.iter().product::<usize>() > T::SUMMARY_MIN_ELEMS || shape.len() > MAX_RANK
-}
-
-fn value_requires_summary(val: &Value) -> bool {
-    match val {
-        Value::Byte(a) => requires_summary::<f64>(&a.shape),
-        Value::Num(a) => requires_summary::<u8>(&a.shape),
-        Value::Complex(a) => requires_summary::<Complex>(&a.shape),
-        Value::Char(a) => requires_summary::<char>(&a.shape),
-        Value::Box(a) => requires_summary::<Boxed>(&a.shape),
-        #[cfg(feature = "ga")]
-        Value::Mv(a) => requires_summary::<crate::Multivector>(&a.shape),
-    }
-}
-
 /// Transform the data and shape of a Uiua array into a 2x2-dimensional Metagrid of text.
 /// For the standard formatting style, this function is responsible for:
 ///  - deciding whether the datatype and rank call for a "pseudo-shape" that differs slightly from the actual shape
@@ -572,7 +557,7 @@ fn fmt_array<T: ArrayValue>(array: &Array<T>, mut params: GridFmtParams) -> Meta
         return Metagrid::from_scalar(data[0].fmt_grid(params));
     }
 
-    if requires_summary::<T>(shape)
+    if array.requires_summary()
         && let Some(summary) = T::summarize(data)
     {
         let shape_fmt = Grid::from_utf32(shape_row(shape, T::domain_symbol(data)));

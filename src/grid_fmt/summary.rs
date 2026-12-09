@@ -1,5 +1,5 @@
 use super::{ElemAlign, Grid, GridFmt, Metagrid};
-use crate::{ArrayValue, Complex, Primitive, Shape};
+use crate::{Array, ArrayValue, Complex, Primitive, Shape, Value, val_as_arr};
 use smallvec::SmallVec;
 use std::num::NonZero;
 
@@ -79,7 +79,7 @@ impl Summary {
         for elem in elems.iter().cloned() {
             match pairs.iter().position(|p| eq(&p.0, &elem)) {
                 Some(i) => pairs[i].1 += 1,
-                None if pairs.len() >= T::SUMMARY_MULTISET_MAX_DISTINCT => return None,
+                None if pairs.len() >= T::UNIQUE_LIMIT => return None,
                 None => pairs.push((elem, 1)),
             }
         }
@@ -300,11 +300,32 @@ impl Summary {
 }
 
 pub trait Summarize: Sized {
+    /// The maximum rank allowed before a summary is required
+    const RANK_LIMIT: usize = 8;
+    /// The maximum element count allowed before a summary is required
+    const COUNT_LIMIT: usize = 3600;
+    /// The maximum unique element count allowed for a multiset summary
+    const UNIQUE_LIMIT: usize = 5;
+
     /// Summarize the elements of an array of this type
     fn summarize(elems: &[Self]) -> Option<Summary>;
     /// Compute the mean of a dataset that has been condensed into a multiset.
     fn multiset_mean(_pairs: &[(Self, usize)]) -> Option<String> {
         None
+    }
+
+    /// Decide whether an array needs to be summarized.
+    fn requires_summary(array: &Array<Self>) -> bool {
+        array.rank() > Self::RANK_LIMIT
+            || Self::total_element_count(&array.data, Self::COUNT_LIMIT) > Self::COUNT_LIMIT
+    }
+
+    /// Get the total number of scalars in an array, including both boxes and their contents.
+    ///
+    /// If the true count exceeds `limit`, then this function may return early
+    /// with an underestimate that is still larger than `limit`.
+    fn total_element_count(elems: &[Self], _limit: usize) -> usize {
+        elems.len()
     }
 }
 
@@ -415,6 +436,8 @@ impl Summarize for Complex {
 
 #[cfg(feature = "ga")]
 impl Summarize for crate::Multivector {
+    const COUNT_LIMIT: usize = 100;
+
     fn summarize(mvs: &[Self]) -> Option<Summary> {
         let mut dims = Vec::new();
         let mut flavors = Vec::new();
@@ -511,6 +534,8 @@ impl Summarize for char {
 }
 
 impl Summarize for crate::Boxed {
+    const COUNT_LIMIT: usize = 7200;
+
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;
@@ -538,6 +563,20 @@ impl Summarize for crate::Boxed {
             shapes: (min_shape.clone(), max_shape.clone()),
             types,
         })
+    }
+
+    fn total_element_count(elems: &[Self], limit: usize) -> usize {
+        let mut n = elems.len(); // Count each box as an element
+        for elem in elems {
+            if n > limit {
+                break;
+            }
+            let elem_len = val_as_arr!(&elem.0, |arr| Summarize::total_element_count(
+                &arr.data, limit
+            ));
+            n = n.saturating_add(elem_len);
+        }
+        n
     }
 }
 

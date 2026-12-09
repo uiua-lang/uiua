@@ -1155,15 +1155,17 @@ fn f64_summarize_multiset() {
         .map(|n| (f64::from(n).sin() * 2.5).round())
         .collect::<Vec<_>>();
 
+    let pairs = vec![
+        ("¯2".into(), 296),
+        ("¯1".into(), 140),
+        ("0".into(), 127),
+        ("1".into(), 142),
+        ("2".into(), 295),
+    ];
+    let mean = Some("0".into());
     assert_eq!(
         f64::summarize(&arr),
-        Some(crate::grid_fmt::Summary::Multiset(vec![
-            ("¯2".into(), 296),
-            ("¯1".into(), 140),
-            ("0".into(), 127),
-            ("1".into(), 142),
-            ("2".into(), 295)
-        ]))
+        Some(crate::grid_fmt::Summary::Multiset { pairs, mean })
     )
 }
 

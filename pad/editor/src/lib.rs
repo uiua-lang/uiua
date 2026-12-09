@@ -106,7 +106,7 @@ pub fn Editor<'a>(
     }
 
     let no_run = no_run
-        || example.trim().is_empty()
+        || example.trim().is_empty() && challenge.is_none()
         || mode == EditorMode::Pad && !get_autorun()
         || ["&sl", "&httpsw", "send", "recv", "&ffi", "&clip", "&fetch"]
             .iter()

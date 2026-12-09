@@ -190,3 +190,24 @@ regex "foo(bar)?(baz)?" "foobar\nfoobaz"
 ```uiua
 ⬚""regex "foo(bar)?(baz)?" "foobar\nfoobaz"
 ```
+
+## Challenges
+
+```challenge
+counts the number of times a string appears in another string
+/+⌕
+
+"ab" "abracadabra"
+"123" "12345678"
+"()" "(()(())()(()()))"
+```
+
+```challenge
+finds the first and last number in a string and adds them together
++⊃⊢⊣ ⋕♭regex"\\d+"
++⊃⊢⊣ ⊜⋕⊸∊+@0⇡10
+"1foo2bar3"
+"What is 1 + 2?"
+"99 bottles of beer on the wall, 99 bottles of beer"
+"(555) 555-5555"
+```

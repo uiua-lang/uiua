@@ -1983,6 +1983,112 @@ a.clean {
     vertical-align: middle;
 }
 
+.markdown-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+}
+
+.markdown-content {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.markdown-toc {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    position: sticky;
+    top: 2rem;
+    width: max-content;
+    max-width: max(10rem, calc(50vw - 29.5rem));
+    min-width: 0;
+    margin-top: 2rem;
+    justify-self: start;
+    transform: translateX(calc(-100% - 2rem));
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 1rem;
+    transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+
+.markdown-toc-links {
+    box-sizing: border-box;
+    width: 100%;
+    max-height: calc(100dvh - 4rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem;
+    border: 1px solid #8888;
+    border-radius: 0.5rem;
+    background: light-dark(#f3f5f7, #202b35);
+}
+
+.markdown-toc ul {
+    list-style: none;
+    padding: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.markdown-toc li > a {
+    display: block;
+    padding: 0.25rem 0;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+    color: light-dark(#344, #d1daec);
+    transition:
+        color 0.15s ease,
+        transform 0.15s ease;
+}
+
+.markdown-toc li > a:hover,
+.markdown-toc li > a:focus-visible {
+    color: light-dark(#111, white);
+    transform: translateX(0.2rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .markdown-toc li > a {
+        transition: none;
+        transform: none;
+    }
+}
+
+.markdown-toc-level-1 {
+    font-size: 1.2rem;
+    margin-bottom: 0;
+}
+
+.markdown-toc-level-2 {
+    padding-left: 0.75rem;
+}
+
+.markdown-toc-level-3 {
+    padding-left: 1.5rem;
+}
+
+@media screen and (min-width: 92em) {
+    .markdown-toc {
+        visibility: visible;
+        opacity: 1;
+        pointer-events: auto;
+        transition-delay: 0s;
+    }
+
+    @starting-style {
+        .markdown-toc {
+            opacity: 0;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .markdown-toc {
+        transition: none;
+    }
+}
+
 @media (prefers-color-scheme: dark) {
     .image-visibility {
         -webkit-filter: invert(1);

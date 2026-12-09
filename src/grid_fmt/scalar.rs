@@ -379,7 +379,7 @@ impl CharFmt {
             // which should not be escaped despite being grapheme extenders.
             '\x20'..='\x7E' | '\u{FF9E}' | '\u{FF9F}' => Printable(ch),
 
-            c if char_ext::is_unprintable(c) => Self::Codepoint(c as u32),
+            c if c.escape_debug().next() == Some('\\') => Self::Codepoint(c as u32),
             c => Self::Printable(c),
         }
     }
@@ -423,52 +423,6 @@ impl std::ops::AddAssign<CharFmt> for Vec<char> {
                     self.extend(format!(r"\u{{{n:x}}}").chars());
                 }
             }
-        }
-    }
-}
-
-mod char_ext {
-    use icu_properties::props::*;
-
-    #[inline]
-    pub fn is_unprintable(c: char) -> bool {
-        c.is_control()
-            || is_private_use(c)
-            || c.is_whitespace()
-            || is_grapheme_extender(c)
-            || is_default_ignorable(c)
-            || is_format_control(c)
-            || !is_assigned(c)
-    }
-
-    #[inline]
-    pub const fn is_private_use(c: char) -> bool {
-        matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}')
-    }
-    #[inline]
-    pub fn is_grapheme_extender(c: char) -> bool {
-        c > '\u{02FF}' && GraphemeExtend::for_char(c)
-    }
-    #[inline]
-    pub fn is_default_ignorable(c: char) -> bool {
-        c > '\u{AC}' && DefaultIgnorableCodePoint::for_char(c)
-    }
-    #[inline]
-    pub fn is_format_control(c: char) -> bool {
-        c > '\u{AC}' && GeneralCategory::for_char(c) == GeneralCategory::Format
-    }
-    #[inline]
-    pub fn is_assigned(c: char) -> bool {
-        match c {
-            '\0'..='\u{377}' => true,
-            '\u{378}'..='\u{3FFFD}' => GeneralCategory::for_char(c) != GeneralCategory::Unassigned,
-            // Assigned character ranges in planes 4 and above, as of 2026-12-08
-            '\u{E0001}'
-            | '\u{E0020}'..='\u{E007F}'
-            | '\u{E0100}'..='\u{E01EF}'
-            | '\u{F0000}'..='\u{FFFFD}'
-            | '\u{100000}'..='\u{10FFFD}' => true,
-            _ => false,
         }
     }
 }

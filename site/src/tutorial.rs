@@ -1,9 +1,12 @@
+use std::borrow::Cow;
+
+use enum_iterator::{Sequence, all};
 use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::{components::*, hooks::*, params::*};
 use uiua_editor::lang;
 
-use crate::{markdown::Markdown, other_tutorial::OtherTutorialParams};
+use crate::{markdown::Markdown, title_markdown};
 
 pub const TUTORIAL_NAMES: &[&str] = &[
     "Introduction",
@@ -110,4 +113,89 @@ fn TutorialNav<'a>(name: &'a str) -> impl IntoView {
             { next }
         </div>
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Sequence)]
+pub enum OtherTutorialPage {
+    CodeTactility,
+    Documentation,
+    Strings,
+    Ranges,
+    EvenMoreArgument,
+    FilesAndStreams,
+    Audio,
+    Images,
+}
+
+impl OtherTutorialPage {
+    pub fn path(&self) -> String {
+        format!("{self:?}").to_lowercase()
+    }
+    pub fn view(&self) -> AnyView {
+        let name = match self {
+            Self::CodeTactility => "code_tactility",
+            Self::Documentation => "documentation",
+            Self::Strings => "strings",
+            Self::Ranges => "ranges",
+            Self::EvenMoreArgument => "even_more_argument",
+            Self::FilesAndStreams => "files_and_streams",
+            Self::Audio => "audio",
+            Self::Images => "images",
+        };
+        let title = match self {
+            Self::Audio => "Audio Output",
+            _ => self.title(),
+        };
+        title_markdown(
+            title,
+            &format!("/text/other_tutorial/{name}.md"),
+            ().into_any(),
+        )
+        .into_any()
+    }
+    pub fn title(&self) -> &'static str {
+        match self {
+            OtherTutorialPage::Strings => "Strings",
+            OtherTutorialPage::FilesAndStreams => "Files and Streams",
+            OtherTutorialPage::EvenMoreArgument => "Even More Argument Manipulation",
+            OtherTutorialPage::Audio => "Audio",
+            OtherTutorialPage::Images => "Images and GIFs",
+            OtherTutorialPage::Documentation => "Documenting Code",
+            OtherTutorialPage::CodeTactility => "Code Tactility",
+            OtherTutorialPage::Ranges => "Ranges",
+        }
+    }
+    pub fn description(&self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
+            OtherTutorialPage::Strings => "how to manipulate strings",
+            OtherTutorialPage::FilesAndStreams => "how to read and write files and streams",
+            OtherTutorialPage::EvenMoreArgument => "more ways to manipulate arguments",
+            OtherTutorialPage::Audio => "how to generate and play audio",
+            OtherTutorialPage::Images => "how to generate images and GIFs",
+            OtherTutorialPage::Documentation => {
+                return Cow::Owned(format!("how to document {} code", lang()));
+            }
+            OtherTutorialPage::CodeTactility => "tools for debugging and editing code",
+            OtherTutorialPage::Ranges => "various ways to generate ranges",
+        })
+    }
+}
+
+impl ParamToString for OtherTutorialPage {
+    fn param_to_string(&self, _: &str) -> Option<String> {
+        Some(self.path())
+    }
+}
+
+impl IntoParam for OtherTutorialPage {
+    fn into_param(value: Option<&str>, name: &str) -> Result<Self, ParamsError> {
+        all::<OtherTutorialPage>()
+            .find(|p| p.path() == value.unwrap_or(""))
+            .ok_or_else(|| ParamsError::MissingParam(name.to_string()))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Params)]
+pub struct OtherTutorialParams {
+    pub page: OtherTutorialPage,
 }

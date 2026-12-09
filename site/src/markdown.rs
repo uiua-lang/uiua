@@ -1,4 +1,4 @@
-use std::{borrow::Cow, cell::Cell, fmt::Display};
+use std::{borrow::Cow, cell::Cell};
 
 use comrak::{
     Options,
@@ -7,11 +7,12 @@ use comrak::{
     *,
 };
 use leptos::prelude::*;
-use leptos_router::components::*;
-use uiua::{EXAMPLE_UA, Inputs, Primitive, Token};
+use uiua::{Inputs, Primitive, Token};
 use uiua_editor::{Editor, backend::fetch, lang, replace_lang_name, utils::ChallengeDef};
 
-use crate::{Hd, Hd3, NotFound, Prim, ScrollToHash, examples::logo};
+use crate::{
+    Hd, Hd3, NotFound, Prim, ScrollToHash, examples::logo, markdown_inserts::inline_insert,
+};
 
 #[component]
 #[allow(unused_braces)]
@@ -136,14 +137,6 @@ fn TableOfContents(headings: Vec<TocHeading>) -> impl IntoView {
     }
 }
 
-fn maybe_code<T: Display>(val: Option<T>) -> impl IntoView {
-    if let Some(val) = val {
-        view! {  <code>{ val.to_string() }</code> }.into_any()
-    } else {
-        view! {  "" }.into_any()
-    }
-}
-
 fn node_view<'a>(node: &'a AstNode<'a>, state: &mut State) -> AnyView {
     let children: Vec<_> = node.children().map(|node| node_view(node, state)).collect();
     match &node.data.borrow().value {
@@ -213,108 +206,11 @@ fn node_view<'a>(node: &'a AstNode<'a>, state: &mut State) -> AnyView {
             }
         }
         NodeValue::Code(code) => {
-            // Special cases
+            if let Some(insert) = inline_insert(&code.literal) {
+                return insert;
+            }
+
             match code.literal.as_str() {
-                "EXAMPLE.UA" => return view!(<Editor example=EXAMPLE_UA/>).into_any(),
-                "END OF TUTORIAL LIST" => {
-                    return view! {
-                        <ul>
-                            <li><A href="/docs#functions">"The list of all functions"</A></li>
-                            <li><A href="/docs#other-tutorials">
-                                "Other tutorials about more specific topics"
-                            </A></li>
-                            <li><A href="/docs#other-docs">"Other language topics"</A></li>
-                            <li>"The online "<A href="/pad">"pad"</A>" for writing longer code"</li>
-                        </ul>
-                    }
-                    .into_any();
-                }
-                "MATH TABLES" => {
-                    use Primitive::*;
-                    fn primitive_rows(
-                        prims: impl IntoIterator<Item = Primitive>,
-                        alias: bool,
-                    ) -> Vec<impl IntoView> {
-                        prims
-                            .into_iter()
-                            .map(|p| {
-                                let alias = if alias {
-                                    p.aliases().iter().find(|a| a.len() == 2).map(|&a| a.into())
-                                } else {
-                                    p.ascii().map(|s| s.to_string()).or_else(|| {
-                                        p.glyph().filter(|c| c.is_ascii()).map(|c| c.to_string())
-                                    })
-                                };
-                                view! {
-                                    <tr>
-                                        <td><Prim prim=p/></td>
-                                        <td>{maybe_code(alias)}</td>
-                                        <td>{view!(<code>{p.args()}</code>)}</td>
-                                    </tr>
-                                }
-                            })
-                            .collect()
-                    }
-                    let math_table = primitive_rows(
-                        [
-                            Add, Sub, Mul, Div, Modulo, Pow, Neg, Abs, Sqrt, Sign, Sin, Atan,
-                        ],
-                        false,
-                    );
-                    let comp_table = primitive_rows(
-                        [Eq, Ne, Lt, Gt, Le, Ge, Min, Max, Floor, Ceil, Round],
-                        true,
-                    );
-                    return view!(<div id="ascii-glyphs">
-                        <table class="bordered-table">
-                            <tr>
-                                <th>"Function"</th>
-                                <th>"ASCII"</th>
-                                <th>"Args"</th>
-                            </tr>
-                            {math_table}
-                        </table>
-                        <table class="bordered-table">
-                            <tr>
-                                <th>"Function"</th>
-                                <th>"Alias"</th>
-                                <th>"Args"</th>
-                            </tr>
-                            {comp_table}
-                        </table>
-                    </div>)
-                    .into_any();
-                }
-                "ARG MODIFIER TABLE" => {
-                    return view!(<table class="bordered-table header-centered-table">
-                        <tr>
-                            <td colspan="2">"Keep __ argument"</td>
-                            <th></th>
-                            <th></th>
-                        </tr>
-                        <tr>
-                            <th>"the first"</th>
-                            <th>"the last"</th>
-                            <th>"every"</th>
-                            <th></th>
-                            <th></th>
-                        </tr>
-                        <tr>
-                            <td><Prim prim=Primitive::On/></td>
-                            <td><Prim prim=Primitive::With/></td>
-                            <td><Prim prim=Primitive::Above/>"🧪"</td>
-                            <th>"above"</th>
-                            <td rowspan="2">"__ the outputs"</td>
-                        </tr>
-                        <tr>
-                            <td><Prim prim=Primitive::Off/></td>
-                            <td><Prim prim=Primitive::By/></td>
-                            <td><Prim prim=Primitive::Below/></td>
-                            <th>"below"</th>
-                        </tr>
-                    </table>)
-                    .into_any();
-                }
                 "<dropdown>" => return view!(<code>"⌵"</code>).into_any(),
                 "\\" => return view!(<code>"\\"</code>).into_any(),
                 lit => {

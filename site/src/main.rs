@@ -4,8 +4,8 @@ mod blog;
 mod docs;
 mod examples;
 mod markdown;
+mod markdown_inserts;
 mod other;
-mod other_tutorial;
 mod primitive;
 mod tutorial;
 
@@ -29,7 +29,7 @@ use uiua_editor::{
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlAudioElement};
 
-use crate::{blog::*, docs::*, other::*, tutorial::Tutorial};
+use crate::{blog::*, docs::*, tutorial::Tutorial};
 
 pub fn main() {
     console_error_panic_hook::set_once();
@@ -182,7 +182,7 @@ pub fn Site() -> impl IntoView {
                     <Route path=path!("tutorial/:page?") view=Tutorial/>
                     <Route path=path!("docs/:page?") view=Docs/>
                     <Route path=path!("pad") view=PadPage/>
-                    <Route path=path!("install") view=Install/>
+                    <Route path=path!("install") view=|| title_markdown("Installation", "/text/install.md", ().into_any())/>
                     <Route path=path!("tour") view=Tour/>
                     <Route path=path!("blog/:page?") view=Blog/>
                     <Route path=path!("*any") view=NotFound/>

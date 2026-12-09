@@ -14,8 +14,11 @@ use wasm_bindgen::JsCast;
 use web_sys::{Event, EventInit, HtmlInputElement, ScrollBehavior, ScrollIntoViewOptions};
 
 use crate::{
-    Hd, Prim, Tour, element, markdown::Markdown, other::*, other_tutorial::OtherTutorialPage,
-    primitive::*, tutorial::TUTORIAL_NAMES,
+    Hd, Prim, Tour, element,
+    markdown::Markdown,
+    other::*,
+    primitive::*,
+    tutorial::{OtherTutorialPage, TUTORIAL_NAMES},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,20 +93,33 @@ pub fn Docs() -> impl IntoView {
             DocsPage::Design => {
                 title_markdown("Design", "/text/design.md", ().into_any()).into_any()
             }
-            DocsPage::Technical => Technical().into_any(),
-            DocsPage::Install => Install().into_any(),
+            DocsPage::Technical => {
+                title_markdown("Technical Details", "/text/technical.md", ().into_any()).into_any()
+            }
+            DocsPage::Install => {
+                title_markdown("Installation", "/text/install.md", ().into_any()).into_any()
+            }
             DocsPage::Changelog => Changelog().into_any(),
             DocsPage::Constants => Constants().into_any(),
-            DocsPage::Subscripts => Subscripts().into_any(),
+            DocsPage::Subscripts => {
+                title_markdown("Subscripts", "/text/subscripts.md", ().into_any()).into_any()
+            }
             DocsPage::Combinators => Combinators().into_any(),
-            DocsPage::Optimizations => Optimizations().into_any(),
+            DocsPage::Optimizations => {
+                title_markdown("Optimizations", "/text/optimizations.md", ().into_any()).into_any()
+            }
             DocsPage::FormatConfig => title_markdown(
                 "Formatter Configuration",
                 "/text/format_config.md",
                 ().into_any(),
             )
             .into_any(),
-            DocsPage::Experimental => Experimental().into_any(),
+            DocsPage::Experimental => title_markdown(
+                "Experimental Features",
+                "/text/experimental.md",
+                ().into_any(),
+            )
+            .into_any(),
             DocsPage::Idioms => Idioms().into_any(),
             DocsPage::Aliases => Aliases().into_any(),
             DocsPage::ArraySummary => title_markdown(

@@ -5,7 +5,6 @@ use crate::{
     Complex, WILDCARD_CHAR, WILDCARD_NAN,
     algorithm::map::{EMPTY_CHAR, EMPTY_NAN, TOMBSTONE_CHAR, TOMBSTONE_NAN},
 };
-use std::borrow::Cow;
 use std::f64::consts::{E, PI, SQRT_2, TAU};
 use std::fmt::Write;
 
@@ -313,15 +312,15 @@ impl GridFmt for char {
     const COMPRESS_LIST_GRID: bool = true;
 
     fn grid_string(&self, _label: bool) -> String {
-        let mut s = format_char_inner_pretty(*self).into_owned();
-        s.insert(0, '@');
-        s
+        let mut buf = String::from('@');
+        buf += CharFmt::new(*self, true, true);
+        buf
     }
 
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
-        let mut s = format_char_inner_pretty(*self).chars().collect::<Vec<_>>();
-        s.insert(0, '@');
-        Grid::from_utf32(s)
+        let mut row = vec!['@'];
+        row += CharFmt::new(*self, true, true);
+        Grid::from_utf32(row)
     }
 
     fn fmt_elems(elems: &[Self], shape: &[usize], params: GridFmtParams) -> Vec<Grid> {
@@ -330,53 +329,149 @@ impl GridFmt for char {
             assert_eq!(elems.len(), 1);
             return vec![elems[0].fmt_grid(params)];
         };
-        elems
-            .chunks_exact(str_len)
-            .map(|chunk| chunk.iter().map(|x| format_char_inner_pretty(*x)).collect())
-            .map(|mut row: String| {
-                row.insert(0, '"');
-                row.push('"');
-                Grid::from_utf8(&row)
-            })
-            .collect()
-    }
-}
 
-pub fn format_char_inner_repr(c: char) -> Cow<'static, str> {
-    format_char_inner(c, false)
-}
-
-pub fn format_char_inner_pretty(c: char) -> Cow<'static, str> {
-    format_char_inner(c, true)
-}
-
-pub fn format_char_inner(c: char, pretty: bool) -> Cow<'static, str> {
-    let special = match c {
-        char::MAX => r"\_",
-        WILDCARD_CHAR => r"\W",
-        '\'' => "'",
-
-        EMPTY_CHAR if pretty => r"\∅",
-        TOMBSTONE_CHAR if pretty => r"\⊥",
-
-        ' ' if pretty => " ",
-        ' ' if !pretty => r"\s",
-
-        _ => "",
-    };
-    if !special.is_empty() {
-        return Cow::Borrowed(special);
-    }
-
-    let mut formatted = format!("{c:?}");
-    formatted.pop();
-    formatted.remove(0);
-    if formatted.starts_with(r"\u{") {
-        formatted = match c as u32 {
-            n @ 0x00..=0xFF => format!(r"\x{n:02x}"),
-            n @ 0x0100..=0xFFFF => format!(r"\u{n:04x}"),
-            _ => formatted, // Rust already gives us \u{n}
+        let f = |chunk: &[char]| -> Grid {
+            let mut row = Vec::with_capacity(2 + str_len);
+            row.push('"');
+            for ch in chunk {
+                row += CharFmt::new(*ch, true, false);
+            }
+            row.push('"');
+            Grid::from_utf32(row)
         };
+        elems.chunks_exact(str_len).map(f).collect()
     }
-    Cow::Owned(formatted)
+}
+
+pub(crate) enum CharFmt {
+    Printable(char),
+    Escaped(char),
+    Codepoint(u32),
+}
+
+#[inline]
+fn hex(d: u8) -> char {
+    char::from(b"0123456789abcdef"[d as usize])
+}
+
+impl CharFmt {
+    #[must_use]
+    pub fn new(ch: char, pretty: bool, scalar: bool) -> Self {
+        use CharFmt::*;
+        // Based on the private `char::escape_debug_esc` function in Rust's standard library.
+        match ch {
+            // Uiua-specific escapes
+            char::MAX => Escaped('_'),
+            WILDCARD_CHAR => Escaped('W'),
+            EMPTY_CHAR if pretty => Escaped('∅'),
+            TOMBSTONE_CHAR if pretty => Escaped('⊥'),
+            ' ' if !pretty && scalar => Escaped('s'),
+            // Kai likes unescaped quotes in pretty-printed strings ¯\_(ツ)_/¯
+            '"' if !pretty && !scalar => Escaped('"'),
+
+            // "Common" escapes found in most languages
+            '\0' => Escaped('0'),
+            '\t' => Escaped('t'),
+            '\n' => Escaped('n'),
+            '\r' => Escaped('r'),
+            '\\' => Escaped('\\'),
+
+            // ASCII fast path,
+            // plus U+FF9E HALFWIDTH KATAKANA VOICED SOUND MARK
+            // and U+FF9F HALFWIDTH KATAKANA SEMI-VOICED SOUND MARK
+            // which should not be escaped despite being grapheme extenders.
+            '\x20'..='\x7E' | '\u{FF9E}' | '\u{FF9F}' => Printable(ch),
+
+            c if char_ext::is_unprintable(c) => Self::Codepoint(c as u32),
+            c => Self::Printable(c),
+        }
+    }
+}
+
+impl std::ops::AddAssign<CharFmt> for String {
+    fn add_assign(&mut self, rhs: CharFmt) {
+        match rhs {
+            CharFmt::Printable(p) => self.push(p),
+            CharFmt::Escaped(e) => self.extend(['\\', e]),
+            CharFmt::Codepoint(n) => {
+                if let Ok(byte) = u8::try_from(n) {
+                    *self += r"\x";
+                    self.extend([byte >> 4, byte & 15].map(hex));
+                } else if let Ok(short) = u16::try_from(n) {
+                    *self += r"\u";
+                    let [lo, hi] = short.to_le_bytes();
+                    self.extend([hi >> 4, hi & 15, lo >> 4, lo & 15].map(hex));
+                } else {
+                    _ = write!(self, r"\u{{{n:x}}}");
+                }
+            }
+        }
+    }
+}
+
+impl std::ops::AddAssign<CharFmt> for Vec<char> {
+    fn add_assign(&mut self, rhs: CharFmt) {
+        match rhs {
+            CharFmt::Printable(p) => self.push(p),
+            CharFmt::Escaped(e) => self.extend(['\\', e]),
+            CharFmt::Codepoint(n) => {
+                if let Ok(n8) = u8::try_from(n) {
+                    self.extend(br"\x".map(char::from));
+                    self.extend([n8 >> 4, n8 & 15].map(hex));
+                } else if let Ok(n16) = u16::try_from(n) {
+                    let [lo, hi] = n16.to_le_bytes();
+                    self.extend(br"\u".map(char::from));
+                    self.extend([hi >> 4, hi & 15, lo >> 4, lo & 15].map(hex));
+                } else {
+                    self.extend(format!(r"\u{{{n:x}}}").chars());
+                }
+            }
+        }
+    }
+}
+
+mod char_ext {
+    use icu_properties::props::*;
+
+    #[inline]
+    pub fn is_unprintable(c: char) -> bool {
+        c.is_control()
+            || is_private_use(c)
+            || c.is_whitespace()
+            || is_grapheme_extender(c)
+            || is_default_ignorable(c)
+            || is_format_control(c)
+            || !is_assigned(c)
+    }
+
+    #[inline]
+    pub const fn is_private_use(c: char) -> bool {
+        matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}')
+    }
+    #[inline]
+    pub fn is_grapheme_extender(c: char) -> bool {
+        c > '\u{02FF}' && GraphemeExtend::for_char(c)
+    }
+    #[inline]
+    pub fn is_default_ignorable(c: char) -> bool {
+        c > '\u{AC}' && DefaultIgnorableCodePoint::for_char(c)
+    }
+    #[inline]
+    pub fn is_format_control(c: char) -> bool {
+        c > '\u{AC}' && GeneralCategory::for_char(c) == GeneralCategory::Format
+    }
+    #[inline]
+    pub fn is_assigned(c: char) -> bool {
+        match c {
+            '\0'..='\u{377}' => true,
+            '\u{378}'..='\u{3FFFD}' => GeneralCategory::for_char(c) != GeneralCategory::Unassigned,
+            // Assigned character ranges in planes 4 and above, as of 2026-12-08
+            '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+            | '\u{F0000}'..='\u{FFFFD}'
+            | '\u{100000}'..='\u{10FFFD}' => true,
+            _ => false,
+        }
+    }
 }

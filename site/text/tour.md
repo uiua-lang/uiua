@@ -321,7 +321,7 @@ There are a bunch of other modifiers that are useful in different situations. Yo
 ## Inline Functions
 If you need a more complex function for a modifier, you can make an inline function by surrounding code with `()`s.
 
-In this example, we use [table](/docs/table) call a function on all combinations of rows from two array.
+In this example, we use [table](/docs/table) call a function on all combinations of rows from two arrays.
 
 For each combination, we [reverse](/docs/reverse) the row from the first array, then [join](/docs/join) them together.
 

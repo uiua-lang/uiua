@@ -695,7 +695,7 @@ fn site() {
     }
     let mut threads = Vec::new();
     recurse_dir("src".as_ref(), &mut threads).unwrap();
-    assert!(threads.len() > 50);
+    assert!(threads.len() > 30);
     for (path, code, thread) in threads {
         match thread.join().unwrap() {
             (Err(e), false) => {

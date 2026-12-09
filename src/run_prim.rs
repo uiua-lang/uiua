@@ -257,11 +257,27 @@ pub fn run_prim_func(prim: &Primitive, env: &mut Uiua) -> UiuaResult {
             env.try_recv(id)?;
         }
         Primitive::Now => env.push(env.rt.backend.now()),
+        Primitive::DateTime => env.monadic_ref_env(Value::datetime)?,
         Primitive::TimeZone => {
-            let o = env.rt.backend.timezone().map_err(|e| env.error(e))?;
+            let o = match env.rt.backend.timezone() {
+                Ok(o) => o,
+                Err(e) => {
+                    if env.ctx().value_fill().is_some() {
+                        env.ctx().scalar_fill().map_err(|e| env.error(e))?.value
+                    } else {
+                        return Err(env.error(e));
+                    }
+                }
+            };
             env.push(o);
         }
-        Primitive::DateTime => env.monadic_ref_env(Value::datetime)?,
+        Primitive::Locale => {
+            let locale = (env.rt.backend.locale())
+                .map(|l| l.into())
+                .or_else(|| env.ctx().value_fill().map(|fv| fv.value.clone()))
+                .ok_or_else(|| env.error("Unable to get locale"))?;
+            env.push(locale);
+        }
         Primitive::Insert => {
             let key = env.pop("key")?;
             let val = env.pop("value")?;

@@ -3118,6 +3118,12 @@ primitive!(
     /// ex: timezone
     /// ex: datetime +×3600 timezone now
     (0, TimeZone, Time, "timezone", Impure),
+    /// Get the locale
+    ///
+    /// Returns the locale as a string.
+    /// ex: locale
+    /// You cannot set the locale.
+    (0, Locale, Misc, "locale", Impure),
     /// Create a hashmap from a list of keys and list values
     ///
     /// A hashmap is a normal array that is used as a mapping from keys to values.

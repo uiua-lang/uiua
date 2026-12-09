@@ -211,6 +211,7 @@ batteries = [
     "fft",
     "font_shaping",
     "compress",
+    "locale",
 ]
 binary = [
     "ctrlc",
@@ -251,6 +252,7 @@ full = ["audio", "webcam", "window"] # Enables all optional features
 ga = ["uiua_parser/multivector"]
 gif = ["dep:gif", "image"]
 invoke = ["open"]
+locale = ["sys-locale"]
 lsp = ["tower-lsp", "tokio", "native_sys"]
 native_sys = []
 no_self_update = [] # Disable the `uiua update` command

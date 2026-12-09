@@ -655,6 +655,10 @@ pub trait SysBackend: Any + Send + Sync + 'static {
         o += s as f64 / 3600.0;
         Ok(o)
     }
+    /// The the locale
+    fn locale(&self) -> Option<String> {
+        sys_locale::get_locale()
+    }
     /// Resolve a big constant
     fn big_constant(&self, key: BigConstant) -> Result<Cow<'static, [u8]>, String> {
         Err("Retrieval of big constants is not supported in this environment".into())

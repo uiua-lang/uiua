@@ -44,6 +44,7 @@ web-sys = { workspace = true, features = [
     "WorkerOptions",
     "WorkerType",
     "WorkerGlobalScope",
+    "WorkerNavigator",
     "DedicatedWorkerGlobalScope",
     "MessageEvent",
     "ErrorEvent",

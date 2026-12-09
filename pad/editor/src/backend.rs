@@ -623,6 +623,21 @@ impl SysBackend for WebBackend {
         }
         Ok(-Date::new_0().get_timezone_offset() / 60.0)
     }
+    fn locale(&self) -> Option<String> {
+        if !cfg!(target_arch = "wasm32") {
+            return Some("en-US".into());
+        }
+        if let Some(window) = web_sys::window() {
+            window.navigator().language()
+        } else if worker::is_worker() {
+            js_sys::global()
+                .unchecked_into::<WorkerGlobalScope>()
+                .navigator()
+                .language()
+        } else {
+            None
+        }
+    }
     fn fetch(&self, url: &str) -> Result<Vec<u8>, String> {
         if !self.fetch_requests {
             if worker::is_worker() {

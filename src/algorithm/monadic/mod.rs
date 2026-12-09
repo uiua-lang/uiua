@@ -27,7 +27,7 @@ use crate::{
     algorithm::dyadic::derive_orient_rotations,
     array::*,
     cowslice::{CowSlice, cowslice},
-    grid_fmt::{GridFmt, format_char_inner_repr},
+    grid_fmt::{CharFmt, GridFmt},
     val_as_arr,
     value::Value,
 };
@@ -3032,7 +3032,11 @@ impl Value {
                         format!("ℂ{} {}", f64_repr(c.im), f64_repr(c.re))
                     }
                 }
-                Value::Char(arr) => format!("@{}", format_char_inner_repr(arr.data[0])),
+                Value::Char(arr) => {
+                    let mut buf = String::from('@');
+                    buf += CharFmt::new(arr.data[0], false, true);
+                    buf
+                }
                 Value::Box(arr) => format!("□{}", arr.data[0].0.representation()),
                 #[cfg(feature = "ga")]
                 Value::Mv(arr) => {
@@ -3048,7 +3052,15 @@ impl Value {
                 }
             },
             1 => match self {
-                Value::Char(arr) => format!("{:?}", arr.data.iter().collect::<String>()),
+                Value::Char(arr) => {
+                    let mut buf = String::with_capacity(2 + arr.data.len());
+                    buf.push('"');
+                    for ch in &arr.data {
+                        buf += CharFmt::new(*ch, false, false);
+                    }
+                    buf.push('"');
+                    buf
+                }
                 Value::Box(arr) => {
                     let mut s = '{'.to_string();
                     for (i, v) in arr.data.iter().enumerate() {

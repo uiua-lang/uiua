@@ -30,7 +30,7 @@ pub use summary::Summarize;
 )]
 pub use summary::Summary;
 
-pub use scalar::format_char_inner_repr;
+pub(crate) use scalar::CharFmt;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GridFmtParams {

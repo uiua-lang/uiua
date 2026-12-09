@@ -5,25 +5,33 @@ use crate::{
     Complex, WILDCARD_CHAR, WILDCARD_NAN,
     algorithm::map::{EMPTY_CHAR, EMPTY_NAN, TOMBSTONE_CHAR, TOMBSTONE_NAN},
 };
-use std::borrow::Cow;
 use std::f64::consts::{E, PI, SQRT_2, TAU};
 use std::fmt::Write;
 
 impl GridFmt for u8 {
     const ALIGNMENT: ElemAlign = ElemAlign::Right;
 
+    fn grid_string(&self, _label: bool) -> String {
+        self.to_string()
+    }
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
-        Grid::from_utf8(&self.to_string())
+        let digit = |d: u8| char::from(b'0' + d);
+        match *self {
+            n @ 0..=9 => Grid::from_scalar(digit(n)),
+            n @ 10..=99 => Grid::from_row([n / 10, n % 10].map(digit).into()),
+            n @ 100..=255 => Grid::from_row([n / 100, n % 100 / 10, n % 10].map(digit).into()),
+        }
     }
 }
 
 impl GridFmt for f64 {
     const ALIGNMENT: ElemAlign = ElemAlign::DelimOrRight(&['.']);
 
-    fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
+    fn grid_string(&self, _label: bool) -> String {
         let positive = self.abs();
         let minus = if self.is_sign_negative() { "¯" } else { "" };
-        let s = if let Ok(math_const) = MathConstant::try_from(*self) {
+        if let Ok(math_const) = MathConstant::try_from(*self) {
             math_const.to_string()
         } else if positive.is_nan() {
             format!("{minus}nan")
@@ -36,8 +44,11 @@ impl GridFmt for f64 {
             }
             pos_formatted.insert_str(0, minus);
             pos_formatted
-        };
-        Grid::from_utf8(&s)
+        }
+    }
+
+    fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
+        Grid::from_utf8(&self.grid_string(false))
     }
 }
 
@@ -212,32 +223,29 @@ fn abbreviate_consecutive_fract_digits(s: &mut String) {
 impl GridFmt for Complex {
     const EMPTY_LIST_INNER: &'static str = "ℂ";
 
-    fn fmt_grid(&self, params: GridFmtParams) -> Grid {
+    fn grid_string(&self, label: bool) -> String {
         if self.im.abs() == 0.0 {
-            self.re.fmt_grid(params)
+            self.re.grid_string(label)
         } else if self.re.abs() == 0.0 {
             if self.im == 1.0 {
-                Grid::from_scalar('i')
+                "i".into()
             } else if self.im == -1.0 {
-                Grid::from_utf8("¯i")
+                "¯i".into()
             } else {
-                let mut grid = self.im.fmt_grid(params);
-                grid.0[0].push('i');
-                grid
+                self.im.grid_string(label) + "i"
             }
         } else {
-            let mut re = self.re.fmt_grid(params);
-            let im = if self.im.abs() == 1.0 {
-                String::new()
-            } else {
-                self.im.abs().grid_string(params.label)
-            };
-            let sign = if self.im < 0.0 { '-' } else { '+' };
-            re.0[0].push(sign);
-            re.0[0].extend(im.chars());
-            re.0[0].push('i');
-            re
+            let mut buf = self.re.grid_string(label);
+            buf += if self.im < 0.0 { "-" } else { "+" };
+            if self.im.abs() != 1.0 {
+                buf += &*self.im.abs().grid_string(label);
+            }
+            buf + "i"
         }
+    }
+
+    fn fmt_grid(&self, params: GridFmtParams) -> Grid {
+        Grid::from_utf8(&self.grid_string(params.label))
     }
 }
 
@@ -300,10 +308,16 @@ impl GridFmt for char {
     const GRID_FMT_DELIMS: (char, char) = ('"', '"');
     const COMPRESS_LIST_GRID: bool = true;
 
+    fn grid_string(&self, _label: bool) -> String {
+        let mut buf = String::from('@');
+        buf += CharFmt::new(*self, true, true);
+        buf
+    }
+
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
-        let mut s = format_char_inner_pretty(*self).chars().collect::<Vec<_>>();
-        s.insert(0, '@');
-        Grid::from_utf32(s)
+        let mut row = vec!['@'];
+        row += CharFmt::new(*self, true, true);
+        Grid::from_utf32(row)
     }
 
     fn fmt_elems(elems: &[Self], shape: &[usize], params: GridFmtParams) -> Vec<Grid> {
@@ -312,53 +326,103 @@ impl GridFmt for char {
             assert_eq!(elems.len(), 1);
             return vec![elems[0].fmt_grid(params)];
         };
-        elems
-            .chunks_exact(str_len)
-            .map(|chunk| chunk.iter().map(|x| format_char_inner_pretty(*x)).collect())
-            .map(|mut row: String| {
-                row.insert(0, '"');
-                row.push('"');
-                Grid::from_utf8(&row)
-            })
-            .collect()
-    }
-}
 
-pub fn format_char_inner_repr(c: char) -> Cow<'static, str> {
-    format_char_inner(c, false)
-}
-
-pub fn format_char_inner_pretty(c: char) -> Cow<'static, str> {
-    format_char_inner(c, true)
-}
-
-pub fn format_char_inner(c: char, pretty: bool) -> Cow<'static, str> {
-    let special = match c {
-        char::MAX => r"\_",
-        WILDCARD_CHAR => r"\W",
-        '\'' => "'",
-
-        EMPTY_CHAR if pretty => r"\∅",
-        TOMBSTONE_CHAR if pretty => r"\⊥",
-
-        ' ' if pretty => " ",
-        ' ' if !pretty => r"\s",
-
-        _ => "",
-    };
-    if !special.is_empty() {
-        return Cow::Borrowed(special);
-    }
-
-    let mut formatted = format!("{c:?}");
-    formatted.pop();
-    formatted.remove(0);
-    if formatted.starts_with(r"\u{") {
-        formatted = match c as u32 {
-            n @ 0x00..=0xFF => format!(r"\x{n:02x}"),
-            n @ 0x0100..=0xFFFF => format!(r"\u{n:04x}"),
-            _ => formatted, // Rust already gives us \u{n}
+        let f = |chunk: &[char]| -> Grid {
+            let mut row = Vec::with_capacity(2 + str_len);
+            row.push('"');
+            for ch in chunk {
+                row += CharFmt::new(*ch, true, false);
+            }
+            row.push('"');
+            Grid::from_utf32(row)
         };
+        elems.chunks_exact(str_len).map(f).collect()
     }
-    Cow::Owned(formatted)
+}
+
+pub(crate) enum CharFmt {
+    Printable(char),
+    Escaped(char),
+    Codepoint(u32),
+}
+
+#[inline]
+fn hex(d: u8) -> char {
+    char::from(b"0123456789abcdef"[d as usize])
+}
+
+impl CharFmt {
+    #[must_use]
+    pub fn new(ch: char, pretty: bool, scalar: bool) -> Self {
+        use CharFmt::*;
+        // Based on the private `char::escape_debug_esc` function in Rust's standard library.
+        match ch {
+            // Uiua-specific escapes
+            char::MAX => Escaped('_'),
+            WILDCARD_CHAR => Escaped('W'),
+            EMPTY_CHAR if pretty => Escaped('∅'),
+            TOMBSTONE_CHAR if pretty => Escaped('⊥'),
+            ' ' if !pretty && scalar => Escaped('s'),
+            // Kai likes unescaped quotes in pretty-printed strings ¯\_(ツ)_/¯
+            '"' if !pretty && !scalar => Escaped('"'),
+
+            // "Common" escapes found in most languages
+            '\0' => Escaped('0'),
+            '\t' => Escaped('t'),
+            '\n' => Escaped('n'),
+            '\r' => Escaped('r'),
+            '\\' => Escaped('\\'),
+
+            // ASCII fast path,
+            // plus U+FF9E HALFWIDTH KATAKANA VOICED SOUND MARK
+            // and U+FF9F HALFWIDTH KATAKANA SEMI-VOICED SOUND MARK
+            // which should not be escaped despite being grapheme extenders.
+            '\x20'..='\x7E' | '\u{FF9E}' | '\u{FF9F}' => Printable(ch),
+
+            c if c.escape_debug().next() == Some('\\') => Codepoint(c as u32),
+            c => Printable(c),
+        }
+    }
+}
+
+impl std::ops::AddAssign<CharFmt> for String {
+    fn add_assign(&mut self, rhs: CharFmt) {
+        match rhs {
+            CharFmt::Printable(p) => self.push(p),
+            CharFmt::Escaped(e) => self.extend(['\\', e]),
+            CharFmt::Codepoint(n) => {
+                if let Ok(byte) = u8::try_from(n) {
+                    *self += r"\x";
+                    self.extend([byte >> 4, byte & 15].map(hex));
+                } else if let Ok(short) = u16::try_from(n) {
+                    *self += r"\u";
+                    let [lo, hi] = short.to_le_bytes();
+                    self.extend([hi >> 4, hi & 15, lo >> 4, lo & 15].map(hex));
+                } else {
+                    _ = write!(self, r"\u{{{n:x}}}");
+                }
+            }
+        }
+    }
+}
+
+impl std::ops::AddAssign<CharFmt> for Vec<char> {
+    fn add_assign(&mut self, rhs: CharFmt) {
+        match rhs {
+            CharFmt::Printable(p) => self.push(p),
+            CharFmt::Escaped(e) => self.extend(['\\', e]),
+            CharFmt::Codepoint(n) => {
+                if let Ok(n8) = u8::try_from(n) {
+                    self.extend(br"\x".map(char::from));
+                    self.extend([n8 >> 4, n8 & 15].map(hex));
+                } else if let Ok(n16) = u16::try_from(n) {
+                    let [lo, hi] = n16.to_le_bytes();
+                    self.extend(br"\u".map(char::from));
+                    self.extend([hi >> 4, hi & 15, lo >> 4, lo & 15].map(hex));
+                } else {
+                    self.extend(format!(r"\u{{{n:x}}}").chars());
+                }
+            }
+        }
+    }
 }

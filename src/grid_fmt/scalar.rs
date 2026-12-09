@@ -223,32 +223,29 @@ fn abbreviate_consecutive_fract_digits(s: &mut String) {
 impl GridFmt for Complex {
     const EMPTY_LIST_INNER: &'static str = "ℂ";
 
-    fn fmt_grid(&self, params: GridFmtParams) -> Grid {
+    fn grid_string(&self, label: bool) -> String {
         if self.im.abs() == 0.0 {
-            self.re.fmt_grid(params)
+            self.re.grid_string(label)
         } else if self.re.abs() == 0.0 {
             if self.im == 1.0 {
-                Grid::from_scalar('i')
+                "i".into()
             } else if self.im == -1.0 {
-                Grid::from_utf8("¯i")
+                "¯i".into()
             } else {
-                let mut grid = self.im.fmt_grid(params);
-                grid.0[0].push('i');
-                grid
+                self.im.grid_string(label) + "i"
             }
         } else {
-            let mut re = self.re.fmt_grid(params);
-            let im = if self.im.abs() == 1.0 {
-                String::new()
-            } else {
-                self.im.abs().grid_string(params.label)
-            };
-            let sign = if self.im < 0.0 { '-' } else { '+' };
-            re.0[0].push(sign);
-            re.0[0].extend(im.chars());
-            re.0[0].push('i');
-            re
+            let mut buf = self.re.grid_string(label);
+            buf += if self.im < 0.0 { "-" } else { "+" };
+            if self.im.abs() != 1.0 {
+                buf += &*self.im.abs().grid_string(label);
+            }
+            buf + "i"
         }
+    }
+
+    fn fmt_grid(&self, params: GridFmtParams) -> Grid {
+        Grid::from_utf8(&self.grid_string(params.label))
     }
 }
 

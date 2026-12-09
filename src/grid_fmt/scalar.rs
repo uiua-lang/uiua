@@ -379,8 +379,8 @@ impl CharFmt {
             // which should not be escaped despite being grapheme extenders.
             '\x20'..='\x7E' | '\u{FF9E}' | '\u{FF9F}' => Printable(ch),
 
-            c if c.escape_debug().next() == Some('\\') => Self::Codepoint(c as u32),
-            c => Self::Printable(c),
+            c if c.escape_debug().next() == Some('\\') => Codepoint(c as u32),
+            c => Printable(c),
         }
     }
 }

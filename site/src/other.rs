@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::components::*;
 use uiua::{CONSTANTS, ConstClass, PrimComponent, Primitive, SysOp};
-use uiua_editor::{Editor, lang};
+use uiua_editor::{Editor, backend::fetch, lang};
 
 use crate::{
     Const, Hd, Prim, Prims,
@@ -34,32 +34,239 @@ pub fn Technical() -> impl IntoView {
     }
 }
 
+async fn install_metadata(endpoint: &str) -> Result<serde_json::Value, String> {
+    let text = fetch(&format!(
+        "https://api.github.com/repos/uiua-lang/uiua/{endpoint}"
+    ))
+    .await?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+fn install_asset(release: &serde_json::Value, target: &str) -> Option<String> {
+    let suffix = format!("-{target}.zip");
+    (release["assets"].as_array()?.iter()).find(|asset| {
+        asset["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("uiua-") && name.ends_with(&suffix))
+    })?["browser_download_url"]
+        .as_str()
+        .map(str::to_string)
+}
+
 #[component]
 pub fn Install() -> impl IntoView {
     use Primitive::*;
+    let navigator = window().navigator();
+    let user_agent = navigator.user_agent().unwrap_or_default().to_lowercase();
+    let platform = navigator.platform().unwrap_or_default().to_lowercase();
+    let arm = ["arm", "aarch64"]
+        .iter()
+        .any(|arch| user_agent.contains(arch) || platform.contains(arch));
+    let download = if ["android", "iphone", "ipad", "ipod", "cros"]
+        .iter()
+        .any(|os| user_agent.contains(os))
+        || (platform.contains("mac") && navigator.max_touch_points() > 1)
+    {
+        None
+    } else if platform.contains("win") {
+        Some((
+            "Windows",
+            if arm {
+                "aarch64-pc-windows-msvc"
+            } else {
+                "x86_64-pc-windows-msvc"
+            },
+        ))
+    } else if platform.contains("mac") {
+        Some((
+            "macOS",
+            if arm {
+                "aarch64-apple-darwin"
+            } else {
+                "x86_64-apple-darwin"
+            },
+        ))
+    } else if platform.contains("linux")
+        && ["x86_64", "amd64"]
+            .iter()
+            .any(|arch| user_agent.contains(arch) || platform.contains(arch))
+    {
+        Some(("Linux", "x86_64-unknown-linux-gnu"))
+    } else {
+        None
+    };
+    let build_commit = LocalResource::new(|| async {
+        let commit = install_metadata("commits/latest").await?;
+        commit["sha"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| "Missing build commit".to_string())
+    });
+    let build_release = LocalResource::new(|| install_metadata("releases/tags/latest"));
+    let full_release = LocalResource::new(|| install_metadata("releases/latest"));
+    let prerelease = LocalResource::new(|| async {
+        for page in 1.. {
+            let releases = install_metadata(&format!("releases?per_page=100&page={page}")).await?;
+            let releases = releases.as_array().ok_or("Missing release list")?;
+            if releases.is_empty() {
+                return Ok::<_, String>(None);
+            }
+            if let Some(release) = releases.iter().find(|release| {
+                release["prerelease"] == true
+                    && release["draft"] == false
+                    && release["tag_name"] != "latest"
+            }) {
+                return Ok(Some(release.clone()));
+            }
+        }
+        unreachable!()
+    });
+    let metadata_link = |metadata: Option<Result<String, String>>, commit: bool| match metadata {
+        Some(Ok(value)) => {
+            let (href, text) = if commit {
+                (
+                    format!("https://github.com/uiua-lang/uiua/commit/{value}"),
+                    value.chars().take(7).collect::<String>(),
+                )
+            } else {
+                (
+                    format!(
+                        "https://github.com/uiua-lang/uiua/releases/tag/{}",
+                        urlencoding::encode(&value)
+                    ),
+                    value,
+                )
+            };
+            view! { <a href=href><code>{text}</code></a> }.into_any()
+        }
+        Some(Err(_)) => view! { "unavailable" }.into_any(),
+        None => view! { "Loading..." }.into_any(),
+    };
+    let download_link = move |label,
+                              version: AnyView,
+                              published: Option<String>,
+                              href: String,
+                              direct: bool| {
+        let text = match download {
+            Some((os, _)) if direct => format!("Download for {os}"),
+            _ => "View downloads".into(),
+        };
+        view! {
+            <tr>
+                <th scope="row">{label}</th>
+                <td>{version}</td>
+                <td>{published.map(|timestamp| {
+                    let date = timestamp.split('T').next().unwrap_or(&timestamp).to_string();
+                    view! { <time datetime=timestamp.clone() title=timestamp>{date}</time> }.into_any()
+                }).unwrap_or_else(|| view! { "—" }.into_any())}</td>
+                <td><a href=href>{text}</a></td>
+            </tr>
+        }
+    };
+    let release_download =
+        move |label, version, release: Option<serde_json::Value>, fallback: &str| {
+            let asset = release.as_ref().and_then(|release| {
+                download.and_then(|(_, target)| install_asset(release, target))
+            });
+            let direct = asset.is_some();
+            let href = asset
+                .or_else(|| release.as_ref()?["html_url"].as_str().map(str::to_string))
+                .unwrap_or_else(|| fallback.to_string());
+            let published = release
+                .as_ref()
+                .and_then(|release| release["published_at"].as_str())
+                .map(str::to_string);
+            download_link(label, version, published, href, direct)
+        };
     view! {
         <Title text=format!("Installation - {} Docs", lang())/>
-        <Hd id="installing-uiua">"Installing "{lang}""</Hd>
-        <p><strong>"If your OS is supported, then the newest version of the "{lang}" interpreter can be downloaded from the "<a href="https://github.com/uiua-lang/uiua/releases">"releases"</a>" page."</strong></p>
-        <p>"Otherwise, the native "{lang}" interpreter can be installed via Cargo."</p>
+        <Hd id="installing-uiua">"Download the "{lang}" Interpreter"</Hd>
+        <table class="bordered-table">
+            <thead><tr>
+                <th scope="col">"Release"</th>
+                <th scope="col">"Version / commit"</th>
+                <th scope="col">"Published (UTC)"</th>
+                <th scope="col">"Download"</th>
+            </tr></thead>
+            <tbody>
+            {move || release_download(
+                view!("Latest "<code>"main"</code>).into_any(),
+                metadata_link(build_commit.get(), true),
+                build_release.get().and_then(Result::ok),
+                "https://github.com/uiua-lang/uiua/releases/tag/latest",
+            )}
+            {move || match prerelease.get() {
+                Some(Ok(Some(release))) => {
+                    let version = release["tag_name"].as_str().unwrap_or("unavailable").to_string();
+                    release_download(
+                        view!("Latest pre-release").into_any(),
+                        metadata_link(Some(Ok(version)), false),
+                        Some(release),
+                        "https://github.com/uiua-lang/uiua/releases"
+                    ).into_any()
+                }
+                Some(Ok(None)) => view! {
+                    <tr>
+                        <th scope="row">"Latest pre-release"</th>
+                        <td colspan="3">"No pre-release available"</td>
+                    </tr>
+                }.into_any(),
+                Some(Err(_)) => view! {
+                    <tr>
+                        <th scope="row">"Latest pre-release"</th>
+                        <td colspan="2">"Could not load downloads"</td>
+                        <td><a href="https://github.com/uiua-lang/uiua/releases">"View releases"</a></td>
+                    </tr>
+                }.into_any(),
+                None => view! {
+                    <tr>
+                        <th scope="row">"Latest pre-release"</th>
+                        <td colspan="3">"Loading..."</td>
+                    </tr>
+                }.into_any(),
+            }}
+            {move || {
+                let release = full_release.get();
+                let version = metadata_link(release.as_ref().map(|result| {
+                    result.as_ref()
+                        .map(|release| release["tag_name"].as_str().unwrap_or("unavailable").to_string())
+                        .map_err(Clone::clone)
+                }), false);
+                release_download(
+                    view!("Latest full release").into_any(),
+                    version, release.and_then(Result::ok),
+                    "https://github.com/uiua-lang/uiua/releases/latest"
+                )
+            }}
+            </tbody>
+        </table>
+        <p>"If your OS is supported, then all versions of the "{lang}" interpreter can be also be downloaded from the "<a href="https://github.com/uiua-lang/uiua/releases">"releases"</a>" page."</p>
+        <p>"Simply unzip the archive and execute the binary from the terminal to run the Uiua interpreter."</p>
+        <p>"It is recommended to edit your "<code>"PATH"</code>" environment variable to make the "<code>"uiua"</code>" command available everywhere."</p>
+        <Hd id="installing-uiua">"Build from Source"</Hd>
+        <p>"The native "{lang}" interpreter can be installed via Cargo."</p>
         <p>"This requires a "<a href="https://www.rust-lang.org/tools/install">"Rust"</a>" installation (>=1.88)."</p>
         <p>"Once you have that, run one of the following commands:"</p>
         <code class="code-block">"cargo install uiua -F full"</code>
         <code class="code-block">"cargo install uiua"</code>
-        <p>"On Linux, this may require installing some dependencies:"</p>
+        <p>"On Linux, install the required development libraries before running Cargo. For the default features on Debian or Ubuntu:"</p>
         <code class="code-block">"apt install libx11-dev libffi-dev"</code>
+        <p>"Other Linux distributions need the equivalent packages from their package manager."</p>
         <p>"The "<code>"-F full"</code>" flag enables all optional features. If you need more control over which features are installed, enable only the only the ones you want by passing "<code>"--features <feature>"</code>"):"</p>
         <ul>
-            <li><code>"full"</code>" - Enables all optional features below."</li>
+            <li>
+                <p><code>"full"</code>" - Enables all optional features below. On Debian or Ubuntu, install the default and optional dependencies together:"</p>
+                <code class="code-block">"sudo apt install libx11-dev libffi-dev libasound2-dev libudev-dev pkg-config libjpeg-dev libclang-dev"</code>
+            </li>
             <li>
                 <p><code>"audio"</code>" - Enables audio system functions."</p>
-                <p>"On Linux, this may require installing some dependencies:"</p>
-                <code class="code-block">"apt install libasound2-dev libudev-dev pkg-config"</code>
+                <p>"Additional dependencies on Debian or Ubuntu:"</p>
+                <code class="code-block">"sudo apt install libasound2-dev libudev-dev pkg-config"</code>
             </li>
             <li>
                 <p><code>"webcam"</code>" - Enables webcam system functions."</p>
-                <p>"On Linux, this may require installing some dependencies:"</p>
-                <code class="code-block">"apt install libjpeg-dev"</code>
+                <p>"Additional dependencies on Debian or Ubuntu (including libclang for generating Video4Linux bindings):"</p>
+                <code class="code-block">"sudo apt install libjpeg-dev libclang-dev"</code>
             </li>
             <li>
                 <p><code>"window"</code>" - Enables output in a window."</p>
@@ -74,6 +281,7 @@ pub fn Install() -> impl IntoView {
 
         <Hd id="editor-support">"Editor Support"</Hd>
         <p>"An official "<a href="https://marketplace.visualstudio.com/items?itemName=uiua-lang.uiua-vscode">{lang}" language extension for VSCode"</a>" is available."</p>
+        <p>"For Zed, an official "<a href="https://zed.dev/extensions/uiua">{lang}" extension"</a>" is available."</p>
         <p>"For Vim/Neovim, Apeiros-46B maintains a "<a href="https://github.com/Apeiros-46B/uiua.vim">{lang}" syntax highlighting plugin"</a>"."</p>
         <p>"For Vim, 0racle maintains a "<a href="https://github.com/0racle/uiua.vim">{lang}" plugin"</a>"."</p>
         <p>"Language support in Neovim is easy with "<a href="https://github.com/neovim/nvim-lspconfig">"nvim-lspconfig"</a>"."</p>

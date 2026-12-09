@@ -6,7 +6,10 @@ use std::num::NonZero;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Summary {
     All(String),
-    Multiset(Vec<(String, usize)>),
+    Multiset {
+        pairs: Vec<(String, usize)>,
+        mean: Option<String>,
+    },
     Boxes {
         ranks: (usize, usize),
         shapes: (Shape, Shape),
@@ -85,12 +88,13 @@ impl Summary {
             return Some(Self::All(val.grid_string(false)));
         }
 
+        let mean = T::multiset_mean(&pairs);
         let pairs = pairs
             .into_iter()
             .map(|(val, count)| (val.grid_string(false), count))
             .collect();
 
-        Some(Self::Multiset(pairs))
+        Some(Self::Multiset { pairs, mean })
     }
 
     pub fn to_grid(&self, multiline: bool) -> Grid {
@@ -113,7 +117,7 @@ impl Summary {
 
         match self {
             Self::All(value) => Grid::from_utf8(&format!("all {value}")),
-            Self::Multiset(pairs) => {
+            Self::Multiset { pairs, mean } => {
                 let [dedup, occ] = [Primitive::Deduplicate, Primitive::Occurrences]
                     .map(|p| p.glyph().unwrap())
                     .map(Grid::from_scalar);
@@ -133,14 +137,7 @@ impl Summary {
                 let [a, b] = [value_summary, count_summary].map(Metagrid::from_row);
                 let mut metagrid = if multiline { a.join_0(b) } else { a.join_1(b) };
 
-                assert!(metagrid.is_rectangular());
-                for y in 0..metagrid.len_0() {
-                    metagrid.align_row(y);
-                }
-                for x in 0..metagrid.len_1() {
-                    metagrid.align_column(x, ElemAlign::Center);
-                }
-                assert!(metagrid.is_meta_rectangular());
+                metagrid.align_cells(|_| ElemAlign::Center);
 
                 for row in metagrid.rows_mut() {
                     for x in (1..row.len()).rev() {
@@ -148,7 +145,23 @@ impl Summary {
                     }
                 }
 
-                metagrid.flatten()
+                let mut grid = metagrid.flatten();
+
+                // μ is annoying and doesn't really conform to the grid,
+                // so it gets added after the metagrid is flattened
+                if let Some(mean) = mean {
+                    let mut buf = mean.clone();
+                    buf.insert_str(0, "μ ");
+                    if multiline {
+                        grid.push(buf.chars().collect());
+                        grid.align_left(grid.len_1());
+                    } else {
+                        buf.insert(0, ' ');
+                        grid.0[0].extend(buf.chars());
+                    }
+                }
+
+                grid
             }
             Self::Boxes {
                 ranks: (min_rank, max_rank),
@@ -262,6 +275,10 @@ impl Summary {
 pub trait Summarize: Sized {
     /// Summarize the elements of an array of this type
     fn summarize(elems: &[Self]) -> Option<Summary>;
+    /// Compute the mean of a dataset that has been condensed into a multiset.
+    fn multiset_mean(_pairs: &[(Self, usize)]) -> Option<String> {
+        None
+    }
 }
 
 impl Summarize for u8 {
@@ -283,6 +300,15 @@ impl Summarize for u8 {
         let mean = (sum as f64) / (elems.len() as f64);
         Some(Summary::range_mean((min, max), round_sig_dec(mean, 4)))
     }
+    fn multiset_mean(pairs: &[(Self, usize)]) -> Option<String> {
+        let total: f64 = pairs.iter().map(|p| p.1 as f64).sum();
+        let mut mu = 0.0;
+        for &(val, count) in pairs {
+            let proportion = count as f64 / total;
+            mu += proportion * val as f64;
+        }
+        Some(round_sig_dec(mu, 4).grid_string(false))
+    }
 }
 
 impl Summarize for f64 {
@@ -303,6 +329,17 @@ impl Summarize for f64 {
             round_sig_dec(summary.mean, 4),
             summary.nan_count,
         ))
+    }
+    fn multiset_mean(pairs: &[(Self, usize)]) -> Option<String> {
+        let total: f64 = pairs.iter().map(|p| p.1 as f64).sum();
+        let mut mu = 0.0;
+        for &(val, count) in pairs {
+            if val.is_finite() {
+                let proportion = count as f64 / total;
+                mu += proportion * val;
+            }
+        }
+        Some(round_sig_dec(mu, 4).grid_string(false))
     }
 }
 
@@ -330,6 +367,22 @@ impl Summarize for Complex {
             (c(re_min, im_min), c(re_max, im_max)),
             c(re_summary.mean, re_summary.mean),
         ))
+    }
+    fn multiset_mean(pairs: &[(Self, usize)]) -> Option<String> {
+        let total: f64 = pairs.iter().map(|p| p.1 as f64).sum();
+        let mut mu = Complex::default();
+        for &(val, count) in pairs {
+            let proportion = count as f64 / total;
+            if val.re.is_finite() {
+                mu.re += proportion * val.re;
+            }
+            if val.im.is_finite() {
+                mu.im += proportion * val.im;
+            }
+        }
+        mu.re = round_sig_dec(mu.re, 3);
+        mu.im = round_sig_dec(mu.im, 3);
+        Some(mu.grid_string(false))
     }
 }
 

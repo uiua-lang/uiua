@@ -62,13 +62,22 @@ fn markdown_view_impl(text: &str, make_paragraph: bool) -> AnyView {
         .replace("<code block delim>", "```")
         .replace("<code backtick>", "`` ` ``");
     let root = parse_document(&arena, &text, &options());
-    node_view(
-        root,
-        &mut State {
-            make_paragraph,
-            ..Default::default()
-        },
-    )
+    let mut state = State {
+        make_paragraph,
+        ..Default::default()
+    };
+    let body = node_view(root, &mut state);
+    if make_paragraph {
+        view! {
+            <div class="markdown-page">
+                <div class="markdown-content">{body}</div>
+                <TableOfContents headings=state.headings/>
+            </div>
+        }
+        .into_any()
+    } else {
+        body
+    }
 }
 
 #[cfg(test)]
@@ -91,6 +100,7 @@ pub fn markdown_html(text: &str) -> String {
 struct State {
     next_chal_num: usize,
     make_paragraph: bool,
+    headings: Vec<TocHeading>,
 }
 
 impl Default for State {
@@ -98,7 +108,31 @@ impl Default for State {
         State {
             next_chal_num: 1,
             make_paragraph: true,
+            headings: Vec::new(),
         }
+    }
+}
+
+struct TocHeading {
+    id: String,
+    content: AnyView,
+    level: u8,
+}
+
+#[component]
+fn TableOfContents(headings: Vec<TocHeading>) -> impl IntoView {
+    view! {
+        {(!headings.is_empty()).then(|| view! {
+            <nav class="markdown-toc" aria-label="Table of contents">
+                <div class="markdown-toc-links">
+                    <ul>{headings.into_iter().map(|heading| view! {
+                        <li class=format!("markdown-toc-level-{}", heading.level)>
+                            <a href=format!("#{}", heading.id)>{heading.content}</a>
+                        </li>
+                    }).collect::<Vec<_>>()}</ul>
+                </div>
+            </nav>
+        })}
     }
 }
 
@@ -137,6 +171,14 @@ fn node_view<'a>(node: &'a AstNode<'a>, state: &mut State) -> AnyView {
                 .collect::<String>()
                 .replace("  ", " ")
                 .replace(' ', "-");
+            if heading.level <= 3 {
+                let content: Vec<_> = node.children().map(|node| node_view(node, state)).collect();
+                state.headings.push(TocHeading {
+                    id: id.clone(),
+                    content: content.into_any(),
+                    level: heading.level,
+                });
+            }
             match heading.level {
                 0 | 1 => view!(<h1 id=id>{children}</h1>).into_any(),
                 2 => {

@@ -5,9 +5,7 @@ use uiua::{CONSTANTS, ConstClass, PrimComponent, Primitive, SysOp};
 use uiua_editor::{Editor, backend::fetch, lang};
 
 use crate::{
-    Const, Hd, Prim, Prims,
-    markdown::{Markdown, markdown_view},
-    primitive::doc_line_fragments_to_view,
+    Const, Hd, Prim, Prims, markdown::markdown_view, primitive::doc_line_fragments_to_view,
 };
 
 #[component]
@@ -954,9 +952,11 @@ pub fn Experimental() -> impl IntoView {
             }).collect::<Vec<_>>()
         }</ul>
 
-        <Markdown src="/text/experimental.md"/>
-
-        <Markdown src="/text/ga.md"/>
+        {markdown_view(&format!(
+            "{}\n\n{}",
+            include_str!("../text/experimental.md"),
+            include_str!("../text/ga.md"),
+        ))}
     }
 }
 

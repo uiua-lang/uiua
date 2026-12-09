@@ -13,6 +13,7 @@ pub enum Summary {
     Boxes {
         ranks: (usize, usize),
         shapes: (Shape, Shape),
+        types: Vec<char>,
     },
     RangeMean {
         range: (String, String),
@@ -166,27 +167,53 @@ impl Summary {
             Self::Boxes {
                 ranks: (min_rank, max_rank),
                 shapes: (min_shape, max_shape),
+                types,
             } => {
-                let rows = if min_shape == max_shape {
-                    vec![format!("all shape {min_shape}")] // uniform shape implies uniform rank
-                } else if min_rank == max_rank {
-                    vec![
-                        format!("all rank {min_rank}"),
-                        format!("shapes {min_shape}-{max_shape}"),
-                    ]
-                } else {
-                    vec![
-                        format!("ranks {min_rank}-{max_rank}"),
-                        format!("shapes {min_shape}-{max_shape}"),
-                    ]
+                macro_rules! all_or_range {
+                    ($label:literal, $min:ident, $max:ident) => {
+                        if $min == $max {
+                            (concat!("all ", $label), $min.to_string())
+                        } else {
+                            (concat!($label, "s"), format!("{}-{}", $min, $max))
+                        }
+                    };
+                }
+
+                let mut info = vec![];
+
+                if min_shape != max_shape && (*min_rank, *max_rank) != (1, 1) {
+                    let rank_info = all_or_range!("rank", min_rank, max_rank);
+                    info.push(rank_info);
+                }
+
+                let shape_info = match (&min_shape[..], &max_shape[..]) {
+                    ([], []) => ("all scalar", String::new()),
+                    ([min_len], [max_len]) => all_or_range!("length", min_len, max_len),
+                    (_, _) => all_or_range!("shape", min_shape, max_shape),
                 };
+                info.push(shape_info);
+
+                let type_info = match &types[..] {
+                    [ty] => ("all type", ty.to_string()),
+                    _ => ("types", join(" ", types)),
+                };
+                info.push(type_info);
 
                 if multiline {
-                    let mut grid = Grid::from_utf8_rows(rows);
-                    grid.align_center(grid.len_1());
-                    grid
+                    let f = |a: &str, b: &str| [a, " ", b].map(Grid::from_utf8).to_vec();
+                    let mut metagrid = Grid(info.iter().map(|(a, b)| f(a, b)).collect());
+                    metagrid.align_column(0, ElemAlign::Right);
+                    metagrid.align_column(2, ElemAlign::Left);
+                    metagrid.flatten()
                 } else {
-                    Grid::from_utf8(&rows.join(", "))
+                    let f = |a: &str, b: &str| {
+                        if b.is_empty() {
+                            a.into()
+                        } else {
+                            format!("{a} {b}")
+                        }
+                    };
+                    Grid::from_utf8(&join(", ", info.iter().map(|(a, b)| f(a, b))))
                 }
             }
             Self::RangeMean { range, mean } => {
@@ -498,9 +525,18 @@ impl Summarize for crate::Boxed {
         let min_shape = shapes().min_by_key(|s| (s.elements(), s.rank(), *s))?;
         let max_shape = shapes().max_by_key(|s| (s.elements(), s.rank(), *s))?;
 
+        let mut types = Vec::with_capacity(8);
+        for elem in elems {
+            // TODO: skip elements that can't return a domain symbol that isn't already in the list
+            types.push(elem.0.domain_symbol());
+            types.sort_unstable();
+            types.dedup();
+        }
+
         Some(Summary::Boxes {
             ranks: (min_rank, max_rank),
             shapes: (min_shape.clone(), max_shape.clone()),
+            types,
         })
     }
 }

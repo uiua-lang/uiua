@@ -181,14 +181,19 @@ impl Summary {
 
                 let mut info = vec![];
 
-                if min_shape != max_shape && (*min_rank, *max_rank) != (1, 1) {
+                let ranks = (*min_rank, *max_rank);
+                let shapes = (&min_shape[..], &max_shape[..]);
+
+                if min_shape != max_shape && ranks != (1, 1) {
                     let rank_info = all_or_range!("rank", min_rank, max_rank);
                     info.push(rank_info);
                 }
 
-                let shape_info = match (&min_shape[..], &max_shape[..]) {
+                let shape_info = match shapes {
                     ([], []) => ("all scalar", String::new()),
-                    ([min_len], [max_len]) => all_or_range!("length", min_len, max_len),
+                    ([min_len], [max_len]) if ranks == (1, 1) => {
+                        all_or_range!("length", min_len, max_len)
+                    }
                     (_, _) => all_or_range!("shape", min_shape, max_shape),
                 };
                 info.push(shape_info);

@@ -314,6 +314,49 @@ fn main() {
             .unwrap_or_else(uiua_fail);
             print_stack_lines(&rt.take_stack_lines(), !no_color);
         }
+        Some(Comm::Line {
+            code,
+            experimental,
+            print,
+            #[cfg(feature = "audio")]
+            audio_options,
+            args,
+        }) => {
+            #[cfg(feature = "audio")]
+            setup_audio(audio_options);
+            let mut rt = Uiua::with_native_sys().with_args(args);
+            let mut comp = Compiler::from_env(&rt);
+            let asm = comp
+                .mode(RunMode::Normal)
+                .experimental(experimental)
+                .print_diagnostics(true)
+                .load_str(&code)
+                .unwrap_or_else(uiua_fail)
+                .finish();
+            loop {
+                let line = rt
+                    .backend()
+                    .scan_line_stdin()
+                    .unwrap_or_else(|e| uiua_fail(rt.error(e)));
+                if let Some(l) = line {
+                    rt.push(l);
+                    rt.run_asm(asm.clone()).unwrap_or_else(uiua_fail);
+                    if print {
+                        for v in rt.take_stack().iter().rev() {
+                            let s: String = v.format();
+                            rt.backend()
+                                .print_str_stdout(&format!("{s}\n"))
+                                .unwrap_or_else(|e| uiua_fail(rt.error(e)));
+                        }
+                    } else {
+                        // Clean up for the next iteration.
+                        drop(rt.take_stack());
+                    }
+                } else {
+                    break;
+                }
+            }
+        }
         Some(Comm::Test {
             path,
             formatter_options,
@@ -892,6 +935,19 @@ enum Comm {
             help = "Pipe stdin to a string before the program runs"
         )]
         stdin: bool,
+        #[cfg(feature = "audio")]
+        #[clap(flatten)]
+        audio_options: AudioOptions,
+        #[clap(trailing_var_arg = true, help = "Arguments to pass to the program")]
+        args: Vec<String>,
+    },
+    #[clap(about = "Evaluate an expression for each line from stdin")]
+    Line {
+        code: String,
+        #[clap(short = 'x', long, help = "Enable experimental features")]
+        experimental: bool,
+        #[clap(long, short = 'p', help = "After evaluation print each value with &p")]
+        print: bool,
         #[cfg(feature = "audio")]
         #[clap(flatten)]
         audio_options: AudioOptions,

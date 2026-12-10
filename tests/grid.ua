@@ -402,6 +402,24 @@ $                                       0-255 μ127.5
 $                                                                                         ╯
 ⍤Snapshot′!(°△ ⍜↙₋₄×₂ ⍜↙₄×₂ ↯60 1)
 
+$ ┌─ 
+$         10×10 □
+$   all shape [10 × 10]
+$    all type ℕ
+$                       ┘
+⍤Snapshot′!(↯10_10 □ °△10_10)
+
+$ [900 □: lengths 7-23, types @ 𝕌]
+⍤Snapshot′!(▽100 ⊜□⊸≠@\n &fras "example.ua")
+
+# Even if the min/max shapes in a box array are both rank 1,
+# there may be higher-ranked shapes with intermediate element counts,
+# which should prevent reporting the shapes as "lengths"
+$ ┌─
+$   1500 □: ranks 1-3, shapes [1]-[30], types ℕ ℝ 𝔹
+$                                                   ┘
+⍤Snapshot′!(▽500 {¤π ⇡30 ⇡2_2})
+
 # Summary wildcard resilience
 
 ⍤Snapshot′!(⊂ W ⇡ 9000) $ [9001 ℝ: 0-8999 μ4499.5 (1 nan)]

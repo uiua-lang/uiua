@@ -56,8 +56,14 @@ Unique!(
 | {°△2_2_2 ¤¤¤2}
 )
 
-Diff     ← °Lines ⍚$"_:\n_" {"Input" "Expected" "Got"} □₃ ⊓repr˜∩(°Lines ≡$"\"_\"")
+# Message ? Repr Actual Expected
+Diff′ ← °Lines ⍚$"_:\n_" {"Input" "Expected" "Got"} □₃ ⊙˜∩(°Lines ≡$"\"_\"")
+# Message ? Value Actual Expected
+Diff ← Diff′ repr
+# Message Success ? Value Expected
 Snapshot ← ⊃Diff⋅≍ ⟜⊓prettyLines
+# For test cases where the `repr` is unreasonably large (i.e., tests for summaries)
+Snapshot′! ←^ $"⊃Diff′⋅≍ _ ⊓prettyLines _" ⊸repr °□⊢
 
 $ {[5]}
 ⍤Snapshot {[5]}
@@ -350,10 +356,10 @@ $ ╭─
 $     100×100 ℕ
 $   0-9999 μ4999.5
 $                  ╯
-⍤Snapshot °△100_100
+⍤Snapshot′!(°△100_100)
 
 $ [100000 ℤ: ◴ ¯2 ¯1 0 1 2 ⧆ 23000 18955 16089 18954 23002 μ 0.00003]
-⍤Snapshot ⁅×2∿⇡1e5
+⍤Snapshot′!(⁅×2∿⇡1e5)
 
 $ ╭─
 $      100×100 ℤ
@@ -361,14 +367,14 @@ $   ◴  ¯1   0    1
 $   ⧆ 3324 3351 3325
 $   μ 0.0001
 $                    ╯
-⍤Snapshot ⁅∿°△100_100
+⍤Snapshot′!(⁅∿°△100_100)
 
 $ ╭─
 $      1×10000 @
 $   ◴  @a   @b   @c
 $   ⧆ 3324 3351 3325
 $                    ╯
-⍤Snapshot ¤+@b⁅∿⇡1e4
+⍤Snapshot′!(¤+@b⁅∿⇡1e4)
 
 $ ╭─
 $      100×140 𝕌
@@ -379,30 +385,30 @@ $   1300 punctuation
 $   3300 whitespace
 $   1300 other
 $                    ╯
-⍤Snapshot ˙⊟₁₀₀ &fras "example.ua"
+⍤Snapshot′!(˙⊟₁₀₀ &fras "example.ua")
 
 $ [7700 @: 6500 lower, 1200 upper]
-⍤Snapshot ˙⊂₁₀₀ /◇⊂ Zodiac
+⍤Snapshot′!(˙⊂₁₀₀ /◇⊂ Zodiac)
 
 $ ╭─
 $   2×2×2×2×2×2×2×2×2×2 ℕ
 $       0-1023 μ511.5
 $                         ╯
-⍤Snapshot °△ ↯10 2
+⍤Snapshot′!(°△ ↯10 2)
 
 $ ╭─
 $   2×2×2×2×1×1×1×1×1×1×1×1×1×1×1×1×1×1×1×1× … ×1×1×1×1×1×1×1×1×1×1×1×1×1×1×1×1×2×2×2×2 ℕ
 $                                       0-255 μ127.5
 $                                                                                         ╯
-⍤Snapshot °△ ⍜↙₋₄×₂ ⍜↙₄×₂ ↯60 1
+⍤Snapshot′!(°△ ⍜↙₋₄×₂ ⍜↙₄×₂ ↯60 1)
 
 # Summary wildcard resilience
 
-⍤Snapshot ⊂ W ⇡ 9000 $ [9001 ℝ: 0-8999 μ4499.5 (1 nan)]
-⍤Snapshot ⊂W_W ⇡9000 $ [9002 ℝ: 0-8999 μ4499.5 (2 nans)]
-⍤Snapshot ⊂↯5W⁅∿⇡5e3 $ [5005 ℝ: ◴ W ¯1 0 1 ⧆ 5 1662 1676 1662 μ 0]
+⍤Snapshot′!(⊂ W ⇡ 9000) $ [9001 ℝ: 0-8999 μ4499.5 (1 nan)]
+⍤Snapshot′!(⊂W_W ⇡9000) $ [9002 ℝ: 0-8999 μ4499.5 (2 nans)]
+⍤Snapshot′!(⊂↯5W⁅∿⇡5e3) $ [5005 ℝ: ◴ W ¯1 0 1 ⧆ 5 1662 1676 1662 μ 0]
 
-⍤Snapshot ♭ ⊂@\W ↯900 "coffee" $ [5406 𝕌: ◴ @\W @c @e @f @o ⧆ 6 900 1800 1800 900]
+⍤Snapshot′!(♭ ⊂@\W ↯900 "coffee") $ [5406 𝕌: ◴ @\W @c @e @f @o ⧆ 6 900 1800 1800 900]
 
 # Maplings
 

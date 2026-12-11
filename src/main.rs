@@ -19,6 +19,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod binary;
+use binary::*;
+
 use clap::{Parser, Subcommand};
 use colored::*;
 use notify::{EventKind, RecursiveMode, Watcher, event::ModifyKind};
@@ -414,10 +417,10 @@ fn main() {
         }
         #[cfg(not(feature = "no_self_update"))]
         Some(Comm::Update {
-            main,
+            command,
             check,
-            features,
-        }) => update(main, check, features),
+            no_color,
+        }) => update::update(command, check, no_color).unwrap_or_else(fail),
         Some(Comm::Module { command }) => {
             let paths = list_modules()
                 .map_err(|e| format!("Failed to list modules: {e}"))
@@ -981,15 +984,19 @@ enum Comm {
         #[clap(trailing_var_arg = true)]
         args: Vec<String>,
     },
-    #[clap(about = "Update Uiua by installing with Cargo")]
+    #[clap(about = "Update Uiua from a release binary (latest full release by default)")]
     #[cfg(not(feature = "no_self_update"))]
     Update {
-        #[clap(long, help = "Install from the main branch instead of crates.io")]
-        main: bool,
-        #[clap(long, help = "Only check for updates")]
+        #[clap(subcommand)]
+        command: Option<update::UpdateCommand>,
+        #[clap(
+            long,
+            global = true,
+            help = "Only check the selected release channel for updates"
+        )]
         check: bool,
-        #[clap(short = 'F', long, help = "Enable features")]
-        features: Vec<String>,
+        #[clap(long, global = true, help = "Don't colorize messages")]
+        no_color: bool,
     },
     #[clap(about = "Manage Git modules. Requires Git")]
     Module {
@@ -1121,88 +1128,6 @@ fn clear_watching_with(s: &str, end: &str) {
         s.repeat(terminal_size::terminal_size().map_or(10, |(w, _)| w.0 as usize)),
         end,
     );
-}
-
-#[cfg(not(feature = "no_self_update"))]
-fn update(main: bool, check: bool, mut features: Vec<String>) {
-    if !main || check {
-        let output = match Command::new("cargo").args(["search", "uiua"]).output() {
-            Ok(output) => output,
-            Err(e) => {
-                eprintln!("Failed to run `cargo search uiua`: {e}");
-                return;
-            }
-        };
-        let output = String::from_utf8_lossy(&output.stdout);
-        let Some(remote_version) = output.split('"').nth(1) else {
-            return;
-        };
-        fn parse_version(s: &str) -> Option<Vec<u16>> {
-            let mut nums = Vec::with_capacity(3);
-            for s in s.split('.') {
-                if let Ok(num) = s.parse() {
-                    nums.push(num);
-                } else {
-                    return None;
-                }
-            }
-            Some(nums)
-        }
-        let local_version = env!("CARGO_PKG_VERSION");
-        if let Some((local, remote)) =
-            parse_version(local_version).zip(parse_version(remote_version))
-        {
-            if local >= remote {
-                println!("Your version of Uiua ({local_version}) is the latest!");
-                return;
-            } else {
-                println!(
-                    "{}\n",
-                    format!(
-                        "Update available: {local_version} → {remote_version}\n\
-                        Run `uiua update` to update\n\
-                        Changelog: https://github.com/uiua-lang/uiua/blob/main/changelog.md",
-                    )
-                    .bright_white()
-                    .bold()
-                );
-            }
-        }
-        if check {
-            return;
-        }
-    }
-
-    let mut args = vec!["install"];
-    if main {
-        args.extend(["--git", "https://github.com/uiua-lang/uiua", "uiua"]);
-    } else {
-        args.push("uiua");
-    }
-    if cfg!(feature = "full") {
-        features.push("full".into());
-    }
-    if cfg!(feature = "audio") {
-        features.push("audio".into());
-    }
-    if cfg!(feature = "webcam") {
-        features.push("webcam".into());
-    }
-    if cfg!(feature = "window") {
-        features.push("window".into());
-    }
-    features.sort();
-    features.dedup();
-    let feature_str;
-    if !features.is_empty() {
-        args.push("--features");
-        feature_str = features.join(",");
-        args.push(&feature_str);
-    }
-    if let Err(e) = Command::new("cargo").args(&args).spawn() {
-        let full_command = format!("cargo {}", args.join(" "));
-        eprintln!("Failed to run `{full_command}`: {e}");
-    }
 }
 
 fn format_single_file(path: PathBuf, config: &FormatConfig) -> Result<(), UiuaError> {

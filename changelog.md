@@ -33,6 +33,10 @@ This version is not yet released. If you are reading this on the website, then t
   - `NaN` has been deprecated
 - Deprecate experimental `quote`
 ### Interpreter
+- `uiua update` now downloads and installs a release binary instead of installing with Cargo
+  - `uiua update pre` installs latest pre-release
+  - `uiua update main` installs latest `main` branch build
+  - `--check` checks for updates only
 - Add `uiua new` command for creating a new Uiua project
   - `--lib` option to make a `lib.ua` instead of a `main.ua`
   - `--git` option to initialize a Git repo and `.gitignore`

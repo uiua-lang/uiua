@@ -55,13 +55,14 @@ jobs:
               target: aarch64-apple-darwin,
               features: "audio,window",
             }
+          # Pin the Linux release baseline to glibc 2.39
           - {
-              os: ubuntu-latest,
+              os: ubuntu-24.04,
               target: x86_64-unknown-linux-gnu,
               features: "full",
             }
           - {
-              os: ubuntu-latest,
+              os: ubuntu-24.04,
               target: x86_64-unknown-linux-gnu,
               features: "window",
               name: "-no-audio",
@@ -82,7 +83,7 @@ jobs:
       # Install dependencies
       - if: matrix.target == 'x86_64-unknown-linux-musl'
         run: sudo apt-get install -y musl-tools
-      - if: matrix.os == 'ubuntu-latest'
+      - if: matrix.os == 'ubuntu-24.04'
         run: |
           sudo rm -rf /var/lib/apt/lists/*
           sudo apt-get update -y
@@ -95,6 +96,9 @@ jobs:
       - name: Build
         run: cargo build --bin uiua --features ${{matrix.features}} --release --target ${{matrix.target}} --verbose
 
+      - name: Check Linux binary starts on the baseline runner
+        if: runner.os == 'Linux'
+        run: ./target/${{ matrix.target }}/release/uiua --version
       - name: Zip
         run: 7z a -tzip uiua-${{ github.ref_name }}-${{matrix.target}}${{matrix.name}}.zip ./target/${{matrix.target}}/release/uiua${{env.BINARY_EXT}}
 

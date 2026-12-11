@@ -1,12 +1,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use colored::{Color, Colorize};
+use colored::Color as TerminalColor;
 
 use rustyline::{DefaultEditor, error::ReadlineError};
 use uiua::{
-    CodeSpan, Compiler, PreEvalMode, PrimClass, Primitive, SpanKind, Spans, SubscriptToken, Uiua,
+    Color, Compiler, PreEvalMode, Primitive, SubscriptToken, Uiua, color_tokens_with_compiler,
     format::{FormatConfig, format_str},
-    lsp::BindingDocsKind,
     print_stack,
 };
 
@@ -116,106 +115,22 @@ pub fn repl(
     }
 }
 
-const NOADIC: Color = Color::Red;
-const MONADIC: Color = Color::Green;
-const DYADIC: Color = Color::Blue;
-const MONADIC_MOD: Color = Color::Yellow;
-const DYADIC_MOD: Color = Color::Magenta;
-
-pub fn color_prim(prim: Primitive, sub: Option<&SubscriptToken>) -> Option<Color> {
-    match prim.class() {
-        PrimClass::Arguments | PrimClass::Debug if prim.modifier_args().is_none() => None,
-        PrimClass::Constant => None,
-        _ => {
-            if let Some(margs) = prim.modifier_args() {
-                Some(color_mod(margs))
-            } else {
-                match prim
-                    .subscript_sig(sub)
-                    .map(|sig| sig.args())
-                    .or(prim.args())
-                {
-                    Some(n) => color_func(n),
-                    _ => None,
-                }
-            }
-        }
-    }
+pub fn color_prim(prim: Primitive, sub: Option<&SubscriptToken>) -> Option<TerminalColor> {
+    terminal_color(Color::primitive(prim, sub))
 }
 
-fn color_func(args: usize) -> Option<Color> {
-    match args {
-        0 => Some(NOADIC),
-        1 => Some(MONADIC),
-        2 => Some(DYADIC),
-        _ => None,
+fn terminal_color(color: Color) -> Option<TerminalColor> {
+    if color == Color::Default {
+        return None;
     }
-}
-
-fn color_mod(margs: usize) -> Color {
-    if margs == 1 { MONADIC_MOD } else { DYADIC_MOD }
+    let [r, g, b] = color.rgb();
+    Some(TerminalColor::TrueColor { r, g, b })
 }
 
 pub fn color_code(code: &str, compiler: &Compiler) -> String {
-    let mut colored = String::new();
-    let spans = Spans::with_compiler(code, compiler);
-
-    let mut prev: Option<CodeSpan> = None;
-    for span in spans.spans {
-        if let Some(prev) = prev
-            && prev.end.byte_pos < span.span.start.byte_pos
-        {
-            colored.push_str(&code[prev.end.byte_pos as usize..span.span.start.byte_pos as usize]);
-        }
-        let color = match span.value {
-            SpanKind::Primitive(prim, sig) => color_prim(prim, sig.as_ref()),
-            SpanKind::Ident {
-                docs: Some(docs), ..
-            } => match docs.kind {
-                BindingDocsKind::Function { sig, .. } => match sig.args() {
-                    0 => Some(NOADIC),
-                    1 => Some(MONADIC),
-                    2 => Some(DYADIC),
-                    _ => None,
-                },
-                BindingDocsKind::Modifier(margs) => Some(match margs {
-                    1 => MONADIC_MOD,
-                    _ => DYADIC_MOD,
-                }),
-                _ => None,
-            },
-            SpanKind::String | SpanKind::ImportSrc(_) => Some(Color::Cyan),
-            SpanKind::Number | SpanKind::Subscript(None, _) => Some(Color::TrueColor {
-                r: 235,
-                g: 136,
-                b: 68,
-            }),
-            SpanKind::Subscript(Some(prim), n) => color_prim(prim, n.as_ref()),
-            SpanKind::Comment
-            | SpanKind::OutputComment
-            | SpanKind::TypeSigComment
-            | SpanKind::Strand => Some(Color::BrightBlack),
-            SpanKind::MacroDelim(margs) => Some(color_mod(margs)),
-            SpanKind::Ident { .. }
-            | SpanKind::Label
-            | SpanKind::Signature
-            | SpanKind::Whitespace
-            | SpanKind::Placeholder(_)
-            | SpanKind::PlaceholderN
-            | SpanKind::Delimiter
-            | SpanKind::LexOrder
-            | SpanKind::FuncDelim(..)
-            | SpanKind::Obverse(_)
-            | SpanKind::PrimArgs(_) => None,
-        };
-        span.span.as_str(&spans.inputs, |s| {
-            colored.push_str(&if let Some(color) = color {
-                s.color(color).to_string()
-            } else {
-                s.to_string()
-            });
-        });
-        prev = Some(span.span);
+    let mut output = String::new();
+    for (text, color) in color_tokens_with_compiler(code, compiler) {
+        output.push_str(&color.on_terminal(&text).to_string());
     }
-    colored
+    output
 }

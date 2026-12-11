@@ -157,6 +157,7 @@ mod array;
 mod assembly;
 mod boxed;
 mod check;
+pub mod color;
 mod compile;
 mod constant;
 #[doc(hidden)]
@@ -190,6 +191,7 @@ pub use self::{
     array::*,
     assembly::*,
     boxed::*,
+    color::*,
     compile::*,
     constant::*,
     error::*,

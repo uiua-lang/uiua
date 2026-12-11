@@ -13,8 +13,10 @@ use std::{
 
 use clap::Subcommand;
 use colored::Colorize;
+use rand::seq::SliceRandom;
 use semver::Version;
 use serde::Deserialize;
+use uiua::Primitive;
 
 const RELEASES_URL: &str = "https://api.github.com/repos/uiua-lang/uiua/releases";
 const COMMIT_HASH: Option<&str> = match option_env!("UIUA_GIT_COMMIT") {
@@ -234,8 +236,6 @@ pub fn update(
     // Download
     let mut archive = tempfile::tempfile()?;
     let (send, recv) = mpsc::channel();
-    print!("Downloading {}", asset.name);
-    _ = stdout().flush();
     thread::scope(|s| {
         let archive = &mut archive;
         s.spawn(move || {
@@ -244,11 +244,22 @@ pub fn update(
             }));
         });
         let mut n = 1;
+        let mut glyphs: Vec<_> = Primitive::non_deprecated()
+            .filter_map(|p| {
+                p.glyph()
+                    .map(|g| uiua::color::Color::primitive(p, None).on_terminal(g.to_string()))
+            })
+            .collect();
+        let mut rng = rand::rng();
         loop {
             match recv.recv_timeout(Duration::from_millis(500)) {
                 Ok(result) => break result,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    print!("\rDownloading {}{:<3}\r", asset.name, ".".repeat(n + 1));
+                    glyphs.shuffle(&mut rng);
+                    let [a, b, c, d, e, f, ..] = glyphs.as_slice() else {
+                        unreachable!()
+                    };
+                    print!("\r{a}{b}{c} Downloading {} {d}{e}{f}\r", asset.name);
                     _ = stdout().flush();
                     n = (n + 1) % 3;
                 }
@@ -260,7 +271,7 @@ pub fn update(
             }
         }
     })?;
-    println!("\rDownloaded {}!{:3}", asset.name, "");
+    println!("\rDownloaded {}!{:9}", asset.name, "");
     // Get the binary
     let mut archive = zip::ZipArchive::new(archive)?;
     let binary_name = format!("uiua{}", env::consts::EXE_SUFFIX);

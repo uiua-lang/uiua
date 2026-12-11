@@ -788,26 +788,38 @@ under!(RepeatPat, input, g_sig, inverse, asm, {
     } else {
         (input, None)
     };
-    let (f, span, input) = match input {
+    let (f, inv, span, input) = match input {
         [Mod(Repeat, args, span), input @ ..] => {
             let [f] = args.as_slice() else {
                 return generic();
             };
-            (f, *span, input)
+            (f, None, *span, input)
         }
         [ImplMod(RepeatWithInverse, args, span), input @ ..] => {
-            let [f, _] = args.as_slice() else {
+            let [f, inv] = args.as_slice() else {
                 return generic();
             };
-            (f, *span, input)
+            (f, Some(inv), *span, input)
         }
         _ => return generic(),
     };
     let (f_before, f_after) = f.under_inverse(g_sig, inverse, asm)?;
+    let (before, after) = if let Some(inv) = inv {
+        let (inv_before, inv_after) = inv.under_inverse(g_sig, inverse, asm)?;
+        (
+            ImplMod(RepeatWithInverse, eco_vec![f_before, inv_before], span),
+            ImplMod(RepeatWithInverse, eco_vec![f_after, inv_after], span),
+        )
+    } else {
+        (
+            Mod(Repeat, eco_vec![f_before], span),
+            Mod(Repeat, eco_vec![f_after], span),
+        )
+    };
     let mut befores = val.clone().unwrap_or(CopyToUnder(1, span));
-    befores.push(Mod(Repeat, eco_vec![f_before], span));
+    befores.push(before);
     let mut afters = val.unwrap_or(PopUnder(1, span));
-    afters.push(Mod(Repeat, eco_vec![f_after], span));
+    afters.push(after);
     Ok((input, befores, afters))
 });
 

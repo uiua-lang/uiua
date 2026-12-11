@@ -10,6 +10,17 @@ Simply unzip the archive and execute the binary from the terminal to run the Uiu
 
 It is recommended to edit your `PATH` environment variable to make the `uiua` command available everywhere.
 
+### Updating
+
+Once installed, you can use `uiua update` to update the Uiua interpreter.
+
+An interpreter binary will be downloaded and installed.
+
+- `uiua update` installs the latest full release.
+- `uiua update pre` install the latest pre-release (which may be a full release).
+- `uiua update main` installs the latest `main` branch build.
+- Adding the `--check` flag to any of these checks for an update without downloading or installing.
+
 ## Build from Source
 
 The native Uiua interpreter can be installed via Cargo.

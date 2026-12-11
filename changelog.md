@@ -50,6 +50,7 @@ This version is not yet released. If you are reading this on the website, then t
   - Optimized [cases](https://www.uiua.org/docs/optimizations#iterating-modifiers) of multidimensional [`reduce /`](https://uiua.org/docs/reduce) and `≡/` are up to ~6x faster
   - All looping modifiers are ~1.1-1.4x faster and use much less memory
   - [`memberof ∊`](https://uiua.org/docs/memberof) and [`indexin ⋉`](https://uiua.org/docs/indexin) are faster and take less memory
+  - [`sort ⍆`](https://uiua.org/docs/sort) on booleans is ~3x faster
   - Slightly reduce interpreter overhead
 - Lots of bug fixes
 ### Website

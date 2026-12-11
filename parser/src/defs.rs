@@ -1176,6 +1176,7 @@ primitive!(
     ///
     /// The current [sort] implementation is a parallel [Introsort](https://en.wikipedia.org/wiki/Introsort). It has O(n log n) worst-case time complexity and O(log n) space complexity. It sorts the array in place and allocates no heap memory.
     /// If an array is rank-`1` and known to be all bytes, it will be sorted with counting sort.
+    /// If it is known to be boolean, it will be partitioned in O(n) time and O(1) space, including when sorting at depth.
     (1, Sort, MonadicArray, ("sort", '⍆')),
     /// Get the indices into an array if it were sorted ascending
     ///

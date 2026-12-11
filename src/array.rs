@@ -1084,6 +1084,10 @@ pub trait ArrayValue:
     fn sort_list(list: &mut [Self], up: bool) {
         default_sort_list(list, up)
     }
+    /// Sort a list known to contain only boolean values returning whether it did
+    fn sort_boolean_list(list: &mut [Self], up: bool) -> bool {
+        false
+    }
     /// Whether this value can be sorted
     fn is_sortable(&self) -> bool {
         true
@@ -1145,6 +1149,15 @@ impl ArrayValue for f64 {
     }
     fn is_sortable(&self) -> bool {
         !self.is_nan()
+    }
+    fn sort_boolean_list(list: &mut [Self], up: bool) -> bool {
+        let zeros = list.iter().filter(|&&n| n == 0.0).count();
+        let split = if up { zeros } else { list.len() - zeros };
+        let (left, right) = list.split_at_mut(split);
+        let (zeros, ones) = if up { (left, right) } else { (right, left) };
+        zeros.fill(0.0);
+        ones.fill(1.0);
+        true
     }
     #[track_caller]
     fn dbg_validate(arr: &Array<Self>) {
@@ -1212,6 +1225,14 @@ impl ArrayValue for u8 {
         } else {
             '𝔹'
         }
+    }
+    fn sort_boolean_list(list: &mut [Self], up: bool) -> bool {
+        let zeros = list.iter().filter(|&&n| n == 0).count();
+        let split = if up { zeros } else { list.len() - zeros };
+        let (left, right) = list.split_at_mut(split);
+        left.fill(!up as u8);
+        right.fill(up as u8);
+        true
     }
     fn sort_list(list: &mut [Self], up: bool) {
         let mut counts: [usize; 256] = [0; 256];

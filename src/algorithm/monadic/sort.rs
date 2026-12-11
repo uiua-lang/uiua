@@ -246,8 +246,11 @@ impl<T: ArrayValue> Array<T> {
         }
         if self.rank() == depth + 1 {
             // Sort simple list
+            let boolean = self.meta.flags.is_boolean();
             for chunk in self.data.as_mut_slice().chunks_exact_mut(chunk_len) {
-                T::sort_list(chunk, true);
+                if !(boolean && T::sort_boolean_list(chunk, true)) {
+                    T::sort_list(chunk, true);
+                }
             }
         } else {
             // Sort arrays lexicographically
@@ -291,8 +294,11 @@ impl<T: ArrayValue> Array<T> {
         }
         if self.rank() == depth + 1 {
             // Sort simple list
+            let boolean = self.meta.flags.is_boolean();
             for chunk in self.data.as_mut_slice().chunks_exact_mut(chunk_len) {
-                T::sort_list(chunk, false);
+                if !(boolean && T::sort_boolean_list(chunk, false)) {
+                    T::sort_list(chunk, false);
+                }
             }
         } else {
             // Sort arrays lexicographically

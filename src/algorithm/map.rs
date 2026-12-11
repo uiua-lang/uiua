@@ -232,11 +232,11 @@ impl Value {
             for key in key.rows() {
                 values.push(keys.get(&key).is_some().into());
             }
-            return Ok(values.into());
+            return Ok(Array::from(values).marked_boolean());
         }
 
         if self.row_count() == 0 {
-            return Ok(0.into());
+            return Ok(false.into());
         }
         let keys = (self.meta.map_keys.as_ref()).ok_or_else(|| env.error("Value is not a map"))?;
         Ok(keys.get(key).is_some().into())

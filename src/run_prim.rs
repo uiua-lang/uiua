@@ -790,7 +790,7 @@ impl ImplPrimitive {
                 let val = env.pop(1)?;
                 let boxed = matches!(&val, Value::Box(arr) if arr.rank() == 0);
                 env.push(val.unboxed());
-                env.push(boxed as u8);
+                env.push(boxed);
             }
             ImplPrimitive::UndoContent => {
                 let boxed = env.pop(1)?.as_bool(env, "Box mark must be a boolean")?;

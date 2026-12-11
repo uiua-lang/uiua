@@ -1795,7 +1795,9 @@ macro_rules! value_mon_impl {
     (
         $name:ident,
         $(
-            $([$(|$meta:ident| $pred:expr,)* $in_place:ident, $f:ident $(, $keep_value_flags:vis keep_value_flags)?])?
+            $([$(|$meta:ident| $pred:expr,)* $in_place:ident, $f:ident
+                $(, $keep_value_flags:vis keep_value_flags $(, $mark_boolean:vis mark_boolean)?)?
+            ])?
             $($(#[$attr:meta])? ($make_new:ident, $f2:ident))?
         ),*
         $(|$sorted_val:ident, $sorted_flags:ident| $sorted_body:expr)?
@@ -1813,6 +1815,7 @@ macro_rules! value_mon_impl {
                         if {true $(; $keep_value_flags false)?} {
                             array.meta.take_value_flags();
                         }
+                        $($($mark_boolean array.meta.mark_boolean(true);)?)?
                         array.into()
                     },)*)*
                     $($($(#[$attr])? Self::$make_new(array) => {
@@ -1878,7 +1881,8 @@ value_mon_impl!(
 value_mon_impl!(
     sign,
     [Num, num, keep_value_flags],
-    [Byte, byte, keep_value_flags],
+    [|meta| meta.flags.is_boolean(), Byte, bool, keep_value_flags],
+    [Byte, byte, keep_value_flags, mark_boolean],
     [Complex, com],
     #[cfg(feature = "ga")]
     (Mv, mv),
@@ -1966,8 +1970,8 @@ value_mon_impl!(
 );
 value_mon_impl!(
     complex_im,
-    [Num, num, keep_value_flags],
-    [Byte, byte, keep_value_flags],
+    [Num, num, keep_value_flags, mark_boolean],
+    [Byte, byte, keep_value_flags, mark_boolean],
     (Complex, com),
     #[cfg(feature = "ga")]
     (Mv, mv)
@@ -2194,6 +2198,7 @@ macro_rules! value_dy_impl {
             get_pre: |$get_pre_a:ident, $get_pre_b:ident, $get_pre_left:ident| $get_pre_body:expr,
             handle_pre: |$pre_a:ident: $pre_ty:ty, $pre_b:ident, $handle_val:ident| $handle_body:expr,
         })?
+        $(|$post_val:ident| $post_body:expr)?
     ) => {
         impl Value {
             #[doc(hidden)]
@@ -2273,6 +2278,7 @@ macro_rules! value_dy_impl {
                     },
                     (a, b) => return Err(env.error($name::error(a.type_name(), b.type_name()))),
                 })})?;
+                $((|$post_val: &mut Value| $post_body)(&mut val);)?
                 val.validate();
                 Ok(val)
             }
@@ -2608,6 +2614,9 @@ macro_rules! eq_impls {
                 (Char, Complex, always_greater, char, crate::Complex),
                 #[cfg(feature = "ga")]
                 (Char, Mv, always_greater, char, crate::Multivector),
+                |val| if matches!(val, Value::Num(_) | Value::Byte(_)) {
+                    val.meta.mark_boolean(true);
+                }
             );
         )*
     };
@@ -2658,6 +2667,9 @@ macro_rules! cmp_impls {
                 (Char, Complex, always_greater, char, crate::Complex),
                 #[cfg(feature = "ga")]
                 (Char, Mv, always_greater, char, crate::Multivector),
+                |val| if matches!(val, Value::Num(_) | Value::Byte(_)) {
+                    val.meta.mark_boolean(true);
+                }
             );
         )*
     };

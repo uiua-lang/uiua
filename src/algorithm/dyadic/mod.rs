@@ -2293,8 +2293,7 @@ impl Value {
                         .map(Into::into)
                         .collect()
                 };
-
-                Array::new(nums.shape, data).into()
+                (Array::new(nums.shape, data).marked_boolean()).into()
             }
             Value::Byte(mut bytes) => {
                 if range_bound > 0.0 {
@@ -2306,8 +2305,7 @@ impl Value {
                         *b = 0
                     }
                 }
-
-                bytes.into()
+                bytes.marked_boolean().into()
             }
             from => fallback(self, &from, env)?,
         })
@@ -2334,10 +2332,12 @@ impl Value {
 
         if !(elems.rank() == 0 || elems.shape.ends_with(&[bound.len()])) {
             let new_shape = &elems.shape[..elems.rank() - 1];
-            return Ok(Value::Byte(Array::new(
+            return Ok(Array::new(
                 new_shape,
                 CowSlice::from_elem(0, new_shape.iter().product()),
-            )));
+            )
+            .marked_boolean()
+            .into());
         }
 
         match elems.rank().cmp(&2) {
@@ -2352,7 +2352,7 @@ impl Value {
                         })
                         .map(Into::into)
                         .collect();
-                    Array::new(&nums.shape[..1], data).into()
+                    Array::new(&nums.shape[..1], data).marked_boolean().into()
                 }
                 Value::Byte(bytes) => {
                     let data: EcoVec<u8> = bytes
@@ -2360,7 +2360,7 @@ impl Value {
                         .map(|row| row.iter().zip(bound.iter()).all(|(&r, &b)| (r as f64) < b))
                         .map(Into::into)
                         .collect();
-                    Array::new(&bytes.shape[..1], data).into()
+                    Array::new(&bytes.shape[..1], data).marked_boolean().into()
                 }
                 from => fallback(of, &from, env)?,
             }),
@@ -2455,7 +2455,7 @@ impl Value {
         let (mut whole, mut frac): (Value, Value) = match self {
             Value::Byte(arr) => {
                 let frac_data = eco_vec![0u8; arr.element_count()];
-                let frac = Array::new(arr.shape.clone(), frac_data);
+                let frac = Array::new(arr.shape.clone(), frac_data).marked_boolean();
                 (frac.into(), arr.into())
             }
             Value::Num(mut arr) => {
@@ -2515,7 +2515,7 @@ impl Value {
                 for (i, s) in arr.data.iter().zip(sign_data.make_mut()) {
                     *s = (*i != 0) as u8;
                 }
-                let sign = Array::new(arr.shape.clone(), sign_data);
+                let sign = Array::new(arr.shape.clone(), sign_data).marked_boolean();
                 (sign.into(), arr.into())
             }
             Value::Num(mut arr) => {
@@ -2573,7 +2573,7 @@ impl Value {
         let (mut num, mut denom): (Value, Value) = match self {
             Value::Byte(arr) => {
                 let denom_data = eco_vec![1u8; arr.element_count()];
-                let denom = Array::new(arr.shape.clone(), denom_data);
+                let denom = Array::new(arr.shape.clone(), denom_data).marked_boolean();
                 (arr.into(), denom.into())
             }
             Value::Num(mut arr) => {

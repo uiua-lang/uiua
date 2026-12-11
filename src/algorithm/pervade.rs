@@ -952,6 +952,9 @@ pub mod sign {
     pub fn byte(a: u8) -> u8 {
         (a > 0) as u8
     }
+    pub fn bool(a: u8) -> u8 {
+        a
+    }
     pub fn char(a: char) -> f64 {
         character_sign(a)
     }

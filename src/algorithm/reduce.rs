@@ -311,11 +311,11 @@ fn reduce_identity_impl(
         _ => match last {
             Node::Prim(Add | Sub | Or | Complex, _) if init_sig() => {
                 let len = validate_size::<u8>([len], env)?;
-                Array::new(shape, eco_vec![0u8; len]).into()
+                (Array::new(shape, eco_vec![0u8; len]).marked_boolean()).into()
             }
             Node::Prim(Mul | Div | Pow, _) if init_sig() => {
                 let len = validate_size::<u8>([len], env)?;
-                Array::new(shape, eco_vec![1u8; len]).into()
+                (Array::new(shape, eco_vec![1u8; len]).marked_boolean()).into()
             }
             Node::Prim(Max, _) if init_sig() => {
                 let len = validate_size::<f64>([len], env)?;

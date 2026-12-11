@@ -201,6 +201,18 @@ fn generic_table(f: SigNode, xs: Value, ys: Value, env: &mut Uiua) -> UiuaResult
 pub fn table_list(f: SigNode, xs: Value, ys: Value, env: &mut Uiua) -> UiuaResult {
     crate::profile_function!();
     validate_size::<f64>([f.sig.outputs(), xs.row_count(), ys.row_count()], env)?;
+    let comparison = matches!(
+        f.node.as_flipped_primitive(),
+        Some((
+            Primitive::Eq
+                | Primitive::Ne
+                | Primitive::Lt
+                | Primitive::Le
+                | Primitive::Gt
+                | Primitive::Ge,
+            _
+        ))
+    );
     match (f.node.as_flipped_primitive(), xs, ys) {
         (Some((prim, flipped)), Value::Num(xs), Value::Num(ys)) => {
             if let Err((xs, ys)) = table_nums(prim, flipped, xs, ys, env)? {
@@ -367,6 +379,12 @@ pub fn table_list(f: SigNode, xs: Value, ys: Value, env: &mut Uiua) -> UiuaResul
             }
             _ => generic_table(f, xs, ys, env)?,
         },
+    }
+    if comparison {
+        let val = env.top_mut()?;
+        if matches!(val, Value::Num(_) | Value::Byte(_)) {
+            val.meta.mark_boolean(true);
+        }
     }
     Ok(())
 }

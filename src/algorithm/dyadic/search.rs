@@ -32,9 +32,7 @@ impl Value {
                     let data: EcoVec<u8> = (b.data.iter())
                         .map(|&byte| map[byte as usize] as u8)
                         .collect();
-                    let mut arr = Array::new(b.shape.clone(), data);
-                    arr.meta.mark_boolean(true);
-                    return Ok(arr.into());
+                    return Ok(Array::new(b.shape.clone(), data).marked_boolean().into());
                 }
                 a.memberof(b, env).map(Into::into)
             },
@@ -56,7 +54,7 @@ impl<T: ArrayValue> Array<T> {
     /// Check which rows of another array are `member`s of this one
     pub fn memberof(&self, elems: &Self, _env: &Uiua) -> UiuaResult<Array<u8>> {
         let of = self;
-        let mut arr = if elems.rank() < of.rank() {
+        let arr = if elems.rank() < of.rank() {
             let depth = of.rank() - elems.rank() - 1;
             let mut shape = Shape::from(&of.shape[..depth]);
             if !of.shape.ends_with(&elems.shape) {
@@ -147,8 +145,7 @@ impl<T: ArrayValue> Array<T> {
             }
             Array::new(shape, result_data)
         };
-        arr.meta.mark_boolean(true);
-        Ok(arr)
+        Ok(arr.marked_boolean())
     }
 }
 
@@ -361,9 +358,7 @@ impl<T: ArrayValue> Array<T> {
                 }
                 Err(_) => {
                     let data = cowslice![0; haystack.element_count()];
-                    let mut arr = Array::new(haystack.shape.clone(), data);
-                    arr.meta.mark_boolean(true);
-                    return Ok(arr);
+                    return Ok(Array::new(haystack.shape.clone(), data).marked_boolean());
                 }
             }
         }
@@ -438,8 +433,7 @@ impl<T: ArrayValue> Array<T> {
             FillValue::new(0, None),
         );
         arr.validate();
-        arr.meta.mark_boolean(true);
-        Ok(arr)
+        Ok(arr.marked_boolean())
     }
     /// Try to `mask` this array in another
     pub fn mask(&self, haystack: &Self, env: &Uiua) -> UiuaResult<Value> {

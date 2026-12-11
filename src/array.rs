@@ -505,6 +505,13 @@ impl<T> Array<T> {
     pub fn data(&self) -> &[T] {
         &self.data
     }
+    pub(crate) fn with_meta(mut self, f: impl FnOnce(&mut ArrayMeta)) -> Self {
+        f(&mut self.meta);
+        self
+    }
+    pub(crate) fn marked_boolean(self) -> Self {
+        self.with_meta(|m| m.mark_boolean(true))
+    }
 }
 
 impl<T: Clone> Array<T> {
@@ -878,9 +885,7 @@ impl<T: Clone> Array<T> {
 
 impl Array<u8> {
     pub(crate) fn json_bool(b: bool) -> Self {
-        let mut arr = Self::from(b);
-        arr.meta.flags |= ArrayFlags::BOOLEAN_LITERAL;
-        arr
+        Self::from(b).with_meta(|m| m.flags |= ArrayFlags::BOOLEAN_LITERAL)
     }
 }
 
@@ -919,10 +924,7 @@ impl<T: ArrayValue + ArrayCmp<U>, U: ArrayValue> PartialOrd<Array<U>> for Array<
         if rank_cmp != Ordering::Equal {
             return Some(rank_cmp);
         }
-        let cmp = self
-            .data
-            .iter()
-            .zip(&other.data)
+        let cmp = (self.data.iter().zip(&other.data))
             .map(|(a, b)| a.array_cmp(b))
             .find(|o| o != &Ordering::Equal)
             .unwrap_or_else(|| self.shape.cmp(&other.shape));
@@ -1006,14 +1008,13 @@ impl From<Vec<bool>> for Array<u8> {
             data.len(),
             data.into_iter().map(u8::from).collect::<CowSlice<_>>(),
         )
+        .with_meta(|m| m.mark_boolean(true))
     }
 }
 
 impl From<bool> for Array<u8> {
     fn from(data: bool) -> Self {
-        let mut arr = Self::new(Shape::SCALAR, cowslice![u8::from(data)]);
-        arr.meta.mark_boolean(true);
-        arr
+        Self::new(Shape::SCALAR, cowslice![u8::from(data)]).with_meta(|m| m.mark_boolean(true))
     }
 }
 
@@ -1577,21 +1578,21 @@ impl<T: ArrayValueSer> From<ArrayRep<T>> for Array<T> {
         // Update sortedness flags
         let mut is_sorted_up = true;
         let mut is_sorted_down = true;
-        {
-            let mut rows = arr.row_slices();
-            if let Some(mut curr) = rows.next() {
-                for row in rows {
-                    if !is_sorted_up && !is_sorted_down {
-                        break;
-                    }
-                    match ArrayCmpSlice(curr).cmp(&ArrayCmpSlice(row)) {
-                        Ordering::Equal => {}
-                        Ordering::Less => is_sorted_down = false,
-                        Ordering::Greater => is_sorted_up = false,
-                    }
-                    curr = row;
+        let mut rows = arr.row_slices();
+        if let Some(mut curr) = rows.next() {
+            for row in rows {
+                if !is_sorted_up && !is_sorted_down {
+                    break;
                 }
+                match ArrayCmpSlice(curr).cmp(&ArrayCmpSlice(row)) {
+                    Ordering::Equal => {}
+                    Ordering::Less => is_sorted_down = false,
+                    Ordering::Greater => is_sorted_up = false,
+                }
+                curr = row;
             }
+        } else {
+            drop(rows);
         }
         arr.meta.mark_sorted_up(is_sorted_up);
         arr.meta.mark_sorted_down(is_sorted_down);

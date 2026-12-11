@@ -837,6 +837,7 @@ impl Value {
             };
             value.meta.mark_sorted_up(max >= 0);
             value.meta.mark_sorted_down(max <= 0);
+            (value.meta).mark_boolean(!inclusive && (0..=2).contains(&max));
             value.validate();
             return Ok(value);
         }
@@ -860,6 +861,7 @@ impl Value {
         let first_max = ishape.first().copied().unwrap_or(0) - inclusive as isize * (start - 1);
         value.meta.mark_sorted_up(first_max >= 0);
         value.meta.mark_sorted_down(first_max <= 0);
+        (value.meta).mark_boolean(!inclusive && ishape.iter().all(|max| (0..=2).contains(max)));
         value.validate();
         Ok(value)
     }
@@ -885,6 +887,7 @@ impl Value {
         }
         val.meta.mark_sorted_up(first_max >= 0);
         val.meta.mark_sorted_down(first_max <= 0);
+        val.meta.mark_boolean(elems <= 2);
         Ok(val)
     }
 }
@@ -1410,23 +1413,27 @@ impl Value {
     pub fn classify(&self) -> Self {
         let map_keys = self.meta.map_keys.clone();
         if self.rank() == 0 {
-            let mut res = Value::from(0);
+            let mut res = Value::from(false);
             if let Some(map_keys) = map_keys {
                 res.meta.map_keys = Some(map_keys);
             }
             return res;
         }
-        let mut val: Value = val_as_arr!(self, Array::classify).into_iter().collect();
+        let mut boolean = true;
+        let mut val: Value = (val_as_arr!(self, Array::classify).into_iter())
+            .inspect(|&class| boolean &= class <= 1)
+            .collect();
         if let Some(map_keys) = map_keys {
             val.meta.map_keys = Some(map_keys);
         }
         val.meta.mark_sorted_up(self.meta.is_sorted_up());
+        val.meta.mark_boolean(boolean);
         val.validate();
         val
     }
     pub(crate) fn classify_sub(&self, sub: usize) -> Self {
         if sub >= self.rank() {
-            return 0.into();
+            return false.into();
         }
         val_as_arr!(self, |a| a.classify_sub(sub))
     }
@@ -1502,7 +1509,7 @@ impl<T: ArrayValue> Array<T> {
     }
     fn classify_depth(&self, mut depth: usize) -> Value {
         if self.rank() == 0 {
-            return 0.into();
+            return false.into();
         }
         depth = depth.min(self.rank());
         let row_shape = Shape::from(&self.shape[depth..]);
@@ -1510,7 +1517,8 @@ impl<T: ArrayValue> Array<T> {
         let row_row_count = row_shape.row_count();
         let classified_shape = Shape::from(&self.shape[..=depth.min(self.rank() - 1)]);
         let mut i = 0;
-        let val: Value = if row_row_count < 256 {
+        let mut boolean = true;
+        let mut val: Value = if row_row_count < 256 {
             // Fits in a u8
             let mut classified = eco_vec![0u8; classified_shape.elements()];
             if row_shape.elements() == 0 || row_shape.row_len() == 0 {
@@ -1525,6 +1533,7 @@ impl<T: ArrayValue> Array<T> {
                     classified_slice[i] = class as u8;
                     i += 1;
                 }
+                boolean &= classes.len() <= 2;
             }
             Array::new(classified_shape, classified).into()
         } else {
@@ -1542,9 +1551,11 @@ impl<T: ArrayValue> Array<T> {
                     classified_slice[i] = class as f64;
                     i += 1;
                 }
+                boolean &= classes.len() <= 2;
             }
             Array::new(classified_shape, classified).into()
         };
+        val.meta.mark_boolean(boolean);
         val.validate();
         val
     }
@@ -1560,7 +1571,7 @@ impl<T: ArrayValue> Array<T> {
             return Array::new(classified_shape, eco_vec![0u8; cell_count]).into();
         }
         let mut i = 0;
-        let val: Value = if cell_count < 256 {
+        let mut val: Value = if cell_count < 256 {
             // Fits in a u8
             let mut classified = eco_vec![0u8; cell_count];
             let classified_slice = classified.make_mut();
@@ -1583,6 +1594,7 @@ impl<T: ArrayValue> Array<T> {
             }
             Array::new(classified_shape, classified).into()
         };
+        val.meta.mark_boolean(classes.len() <= 2);
         val.validate();
         val
     }
@@ -1645,7 +1657,7 @@ impl<T: ArrayValue> Array<T> {
     /// Mask the `unique` rows of the array
     pub fn unique(&self) -> Array<u8> {
         if self.rank() == 0 {
-            return 1u8.into();
+            return true.into();
         }
         let map_keys = self.meta.map_keys.clone();
         let mut seen = HashSet::new();
@@ -1846,9 +1858,7 @@ impl<T: RealArrayValue> Array<T> {
                     }
                 }
             }
-            let mut arr = Array::new(shape, new_data);
-            arr.meta.mark_boolean(true);
-            arr.into()
+            (Array::new(shape, new_data).marked_boolean()).into()
         };
         val.validate();
         Ok(val)
@@ -1905,9 +1915,12 @@ impl Value {
             0 => {
                 validate_size::<u8>([total], env)?;
                 let data = eco_vec![0u8; total];
-                let mut arr = Array::new([total], data);
-                arr.meta.mark_sorted_down(true);
-                arr.into()
+                Array::new([total], data)
+                    .with_meta(|m| {
+                        m.mark_sorted_down(true);
+                        m.mark_boolean(true);
+                    })
+                    .into()
             }
             1 => {
                 validate_size::<f64>([total], env)?;
@@ -2083,6 +2096,7 @@ impl Value {
                 validate_size::<f64>([size], env)?;
                 let mut data = eco_vec![0.0; size];
                 let data_slice = data.make_mut();
+                let mut boolean = true;
                 if is_sorted {
                     let mut j = 0;
                     for i in 0..size {
@@ -2095,6 +2109,7 @@ impl Value {
                             count += 1;
                         }
                         data_slice[i] = count as f64;
+                        boolean &= count <= 1;
                     }
                 } else {
                     let mut counts = HashMap::new();
@@ -2102,10 +2117,12 @@ impl Value {
                         *counts.entry(i).or_insert(0) += 1;
                     }
                     for i in 0..size {
-                        data_slice[i] = counts.get(&i).copied().unwrap_or(0) as f64;
+                        let count = counts.get(&i).copied().unwrap_or(0);
+                        data_slice[i] = count as f64;
+                        boolean &= count <= 1;
                     }
                 }
-                Array::from(data).into()
+                (Array::from(data).with_meta(|m| m.mark_boolean(boolean))).into()
             }
             [_, trailing] => {
                 let indices = self.as_natural_array(env, INDICES_ERROR)?;
@@ -2125,7 +2142,8 @@ impl Value {
                 for (s, &m) in shape.iter_mut().zip(min_size) {
                     *s = (*s).max(m);
                 }
-                if counts.values().all(|&n| n < 256) {
+                let max_count = counts.values().copied().max().unwrap_or(0);
+                if max_count < 256 {
                     let data_len = validate_size::<u8>(shape.iter().copied(), env)?;
                     let mut data = eco_vec![0u8; data_len];
                     let data_slice = data.make_mut();
@@ -2138,7 +2156,7 @@ impl Value {
                         }
                         data_slice[i] = count as u8;
                     }
-                    Array::new(shape, data).into()
+                    (Array::new(shape, data).with_meta(|m| m.mark_boolean(max_count <= 1))).into()
                 } else {
                     let data_len = validate_size::<f64>(shape.iter().copied(), env)?;
                     let mut data = eco_vec![0.0; data_len];
@@ -2495,7 +2513,8 @@ impl Array<f64> {
                 }
                 1u8
             }),
-        ))
+        )
+        .marked_boolean())
     }
     pub(crate) fn primes(&self, env: &Uiua) -> UiuaResult<Array<f64>> {
         if self.data.len() == 1 {

@@ -540,6 +540,19 @@ fn derive_dims(
 }
 
 fn adjacent_impl(f: SigNode, xs: Value, n: usize, env: &mut Uiua) -> UiuaResult {
+    let comparison = n > 1
+        && matches!(
+            f.node.as_flipped_primitive(),
+            Some((
+                Primitive::Eq
+                    | Primitive::Ne
+                    | Primitive::Lt
+                    | Primitive::Le
+                    | Primitive::Gt
+                    | Primitive::Ge,
+                _
+            ))
+        );
     match (f.node.as_flipped_primitive(), xs) {
         (Some((prim, flipped)), Value::Num(nums)) => env.push(match prim {
             Primitive::Add => fast_adjacent(nums, n, env, add::num_num),
@@ -602,6 +615,12 @@ fn adjacent_impl(f: SigNode, xs: Value, n: usize, env: &mut Uiua) -> UiuaResult 
             _ => return generic_adjacent(f, Value::Char(chars), n, env),
         }),
         (_, xs) => generic_adjacent(f, xs, n, env)?,
+    }
+    if comparison {
+        let val = env.top_mut()?;
+        if matches!(val, Value::Num(_) | Value::Byte(_)) {
+            val.meta.mark_boolean(true);
+        }
     }
     Ok(())
 }

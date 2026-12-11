@@ -1389,6 +1389,7 @@ impl Value {
                         boolean = false;
                     }
                 }
+                nums.meta.mark_boolean(boolean);
                 if compress {
                     let meta = take(&mut nums.meta);
                     let mut bytes = EcoVec::with_capacity(nums.element_count());
@@ -1397,9 +1398,6 @@ impl Value {
                     }
                     let mut arr = Array::new(take(&mut nums.shape), bytes);
                     arr.meta = meta;
-                    if boolean {
-                        arr.meta.flags.set(ArrayFlags::BOOLEAN, true);
-                    }
                     *self = arr.into();
                 }
             }
@@ -1411,9 +1409,7 @@ impl Value {
                         break;
                     }
                 }
-                if boolean {
-                    bytes.meta.flags.set(ArrayFlags::BOOLEAN, true);
-                }
+                bytes.meta.mark_boolean(boolean);
             }
             _ => {}
         }
@@ -1516,18 +1512,17 @@ impl Value {
         self.keep_labels(other, |a, b| a.keep_map_keys(b, f))
     }
     pub(crate) fn match_fill(&mut self, ctx: Context) {
-        if let Value::Byte(arr) = self {
-            if arr.meta.flags.is_boolean() && ctx.scalar_fill::<f64>().is_ok() {
-                arr.meta.flags.remove(ArrayFlags::BOOLEAN);
-            }
-            if ctx.number_only_fill() {
-                let shape = take(&mut arr.shape);
-                let meta = take(&mut arr.meta);
-                let data: EcoVec<f64> = take(&mut arr.data).into_iter().map(|b| b as f64).collect();
-                let mut array = Array::new(shape, data);
-                array.meta = meta;
-                *self = array.into();
-            }
+        if self.meta.flags.is_boolean() && ctx.boolean_fill() == Some(false) {
+            self.meta.mark_boolean(false);
+        }
+        if let Value::Byte(arr) = self
+            && ctx.number_only_fill()
+        {
+            *self = Value::Num(Array {
+                shape: take(&mut arr.shape),
+                data: take(&mut arr.data).into_iter().map(f64::from).collect(),
+                meta: take(&mut arr.meta),
+            });
         }
     }
     pub(crate) fn has_wildcard(&self) -> bool {
@@ -1800,7 +1795,7 @@ macro_rules! value_mon_impl {
     (
         $name:ident,
         $(
-            $([$(|$meta:ident| $pred:expr,)* $in_place:ident, $f:ident])?
+            $([$(|$meta:ident| $pred:expr,)* $in_place:ident, $f:ident $(, $keep_value_flags:vis keep_value_flags)?])?
             $($(#[$attr:meta])? ($make_new:ident, $f2:ident))?
         ),*
         $(|$sorted_val:ident, $sorted_flags:ident| $sorted_body:expr)?
@@ -1814,6 +1809,9 @@ macro_rules! value_mon_impl {
                     $($(Self::$in_place(mut array) $(if (|$meta: &ArrayMeta| $pred)(&array.meta))* => {
                         for val in &mut array.data {
                             *val = $name::$f(*val);
+                        }
+                        if {true $(; $keep_value_flags false)?} {
+                            array.meta.take_value_flags();
                         }
                         array.into()
                     },)*)*
@@ -1860,8 +1858,8 @@ value_mon_impl!(
 );
 value_mon_impl!(
     not,
-    [Num, num],
-    [|meta| meta.flags.is_boolean(), Byte, bool],
+    [Num, num, keep_value_flags],
+    [|meta| meta.flags.is_boolean(), Byte, bool, keep_value_flags],
     (Byte, byte),
     [Complex, com],
     #[cfg(feature = "ga")]
@@ -1870,7 +1868,7 @@ value_mon_impl!(
 );
 value_mon_impl!(
     scalar_abs,
-    [Num, num],
+    [Num, num, keep_value_flags],
     (Byte, byte),
     (Complex, com),
     #[cfg(feature = "ga")]
@@ -1879,8 +1877,8 @@ value_mon_impl!(
 );
 value_mon_impl!(
     sign,
-    [Num, num],
-    [Byte, byte],
+    [Num, num, keep_value_flags],
+    [Byte, byte, keep_value_flags],
     [Complex, com],
     #[cfg(feature = "ga")]
     (Mv, mv),
@@ -1896,8 +1894,8 @@ value_mon_impl!(
 );
 value_mon_impl!(
     sqrt,
-    [Num, num],
-    [|meta| meta.flags.is_boolean(), Byte, bool],
+    [Num, num, keep_value_flags],
+    [|meta| meta.flags.is_boolean(), Byte, bool, keep_value_flags],
     (Byte, byte),
     [Complex, com],
     #[cfg(feature = "ga")]
@@ -1933,8 +1931,8 @@ value_mon_impl!(acosh, [Num, num], (Byte, byte), [Complex, com]);
 value_mon_impl!(atanh, [Num, num], (Byte, byte), [Complex, com]);
 value_mon_impl!(
     floor,
-    [Num, num],
-    [Byte, byte],
+    [Num, num, keep_value_flags],
+    [Byte, byte, keep_value_flags],
     [Complex, com],
     |val, flags| if val.rank() < 2 {
         val.meta.or_sorted_flags(flags)
@@ -1942,8 +1940,8 @@ value_mon_impl!(
 );
 value_mon_impl!(
     ceil,
-    [Num, num],
-    [Byte, byte],
+    [Num, num, keep_value_flags],
+    [Byte, byte, keep_value_flags],
     [Complex, com],
     |val, flags| if val.rank() < 2 {
         val.meta.or_sorted_flags(flags)
@@ -1951,8 +1949,8 @@ value_mon_impl!(
 );
 value_mon_impl!(
     round,
-    [Num, num],
-    [Byte, byte],
+    [Num, num, keep_value_flags],
+    [Byte, byte, keep_value_flags],
     [Complex, com],
     |val, flags| if val.rank() < 2 {
         val.meta.or_sorted_flags(flags)
@@ -1960,16 +1958,16 @@ value_mon_impl!(
 );
 value_mon_impl!(
     complex_re,
-    [Num, generic],
-    [Byte, generic],
+    [Num, generic, keep_value_flags],
+    [Byte, generic, keep_value_flags],
     (Complex, com),
     #[cfg(feature = "ga")]
     (Mv, mv)
 );
 value_mon_impl!(
     complex_im,
-    [Num, num],
-    [Byte, byte],
+    [Num, num, keep_value_flags],
+    [Byte, byte, keep_value_flags],
     (Complex, com),
     #[cfg(feature = "ga")]
     (Mv, mv)
@@ -2012,7 +2010,7 @@ value_mon_impl!(log2, [Num, num], (Byte, byte), [Complex, com]);
 value_mon_impl!(log10, [Num, num], (Byte, byte), [Complex, com]);
 value_mon_impl!(
     square_abs,
-    [Num, num],
+    [Num, num, keep_value_flags],
     (Byte, byte),
     (Complex, com),
     #[cfg(feature = "ga")]
@@ -2190,7 +2188,7 @@ macro_rules! value_dy_impl {
         $name:ident,
         $(
             $($(#[$attr:meta])? ($na:ident, $nb:ident, $f1:ident $(,$ta:ty,$tb:ty)?))*
-            $([$(|$meta:ident| $pred:expr,)* $ip:ident, $f2:ident $(, $reset_value_flags:literal)?])*
+            $([$(|$meta:ident| $pred:expr,)* $ip:ident, $f2:ident $(, $reset_value_flags:vis reset_value_flags)?])*
         ),*
         $({
             get_pre: |$get_pre_a:ident, $get_pre_b:ident, $get_pre_left:ident| $get_pre_body:expr,
@@ -2225,9 +2223,9 @@ macro_rules! value_dy_impl {
                     })* => {
                         bin_pervade_mut(a, &mut b, true, env, $name::$f2)?;
                         let mut val: Value = b.into();
-                        $(if $reset_value_flags {
+                        if {false $(; $reset_value_flags true)?} {
                             val.meta.take_value_flags();
-                        })*
+                        }
                         if let Some(handle_pre) = handle_pre {
                             handle_pre(&mut val);
                         }
@@ -2390,11 +2388,11 @@ macro_rules! value_dy_math_impl {
         value_dy_impl!(
             $name,
             $($($tt)*)?
-            [Num, num_num],
+            [Num, num_num, reset_value_flags],
             (Byte, Byte, byte_byte),
             (Byte, Num, byte_num),
             (Num, Byte, num_byte),
-            [Complex, com_x],
+            [Complex, com_x, reset_value_flags],
             (Complex, Num, com_x, crate::Complex, f64),
             (Num, Complex, x_com, f64, crate::Complex),
             (Complex, Byte, com_x, crate::Complex, u8),
@@ -2437,7 +2435,12 @@ value_dy_math_impl_mv!(
         (Char, Num, char_num),
         (Byte, Char, byte_char),
         (Char, Byte, char_byte),
-        [|meta| meta.flags.is_boolean(), Byte, bool_bool, true],
+        [
+            |meta| meta.flags.is_boolean(),
+            Byte,
+            bool_bool,
+            reset_value_flags
+        ],
     ),
     maintain_both_sortedness
 );
@@ -2540,7 +2543,7 @@ value_dy_impl!(
     (Byte, Byte, byte_byte),
     (Byte, Num, byte_num),
     (Num, Byte, num_byte),
-    [Complex, com_x],
+    [Complex, com_x, reset_value_flags],
     (Complex, Num, com_x, crate::Complex, f64),
     (Num, Complex, x_com, f64, crate::Complex),
     (Complex, Byte, com_x, crate::Complex, u8),
@@ -2549,7 +2552,7 @@ value_dy_impl!(
 
 value_dy_impl!(
     abs_complex,
-    [Num, num],
+    [Num, num, reset_value_flags],
     (Byte, Byte, num, u8, u8),
     (Byte, Num, num, u8, f64),
     (Num, Byte, num, f64, f64),
@@ -2624,7 +2627,7 @@ macro_rules! cmp_impls {
                 (Num, Byte, num_byte),
                 (Byte, Num, byte_num),
                 // Complex and conversions
-                [Complex, com_x],
+                [Complex, com_x, reset_value_flags],
                 (Complex, Num, com_x, crate::Complex, f64),
                 (Num, Complex, x_com, f64, crate::Complex),
                 (Complex, Byte, com_x, crate::Complex, u8),

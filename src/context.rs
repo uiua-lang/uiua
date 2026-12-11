@@ -130,7 +130,20 @@ impl<'a> Context<'a> {
         self.array_fill::<T>().or_else(|_| self.array_unfill::<T>())
     }
     pub fn number_only_fill(&self) -> bool {
-        self.array_fill::<f64>().is_ok() && self.array_fill::<u8>().is_err()
+        self.array_fill::<u8>().is_err() && self.array_fill::<f64>().is_ok()
+    }
+    pub fn boolean_fill(&self) -> Option<bool> {
+        let values = &self.frame()?.values;
+        values.first()?;
+        Some(values.iter().all(|value| match value {
+            Value::Num(arr) => {
+                arr.meta.flags.is_boolean() || arr.data.iter().all(|&x| x == 0.0 || x == 1.0)
+            }
+            Value::Byte(arr) => {
+                arr.meta.flags.is_boolean() || arr.data.iter().all(|&x| x == 0 || x == 1)
+            }
+            _ => false,
+        }))
     }
     pub fn is_scalar_filled(&self, val: &Value) -> bool {
         match val {

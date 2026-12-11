@@ -120,6 +120,14 @@ impl ArrayMeta {
             && self.pointer.is_none()
             && self.flags.is_empty()
     }
+    /// Mark whether the array contains only boolean values
+    ///
+    /// It is a logic error to set this to `true` when it is not the case
+    pub(crate) fn mark_boolean(&mut self, boolean: bool) {
+        if self.flags.is_boolean() != boolean {
+            self.flags.set(ArrayFlags::BOOLEAN, boolean);
+        }
+    }
     /// Check if the array is sorted ascending
     pub fn is_sorted_up(&self) -> bool {
         self.flags.contains(ArrayFlags::SORTED_UP)
@@ -163,6 +171,12 @@ impl ArrayMeta {
             self.flags &= !flags;
         }
         flags
+    }
+    /// Clear value flags unless the fill is known to be boolean
+    pub(crate) fn clear_value_flags_for_fill(&mut self, ctx: Context) {
+        if self.flags.intersects(ArrayFlags::VALUE) && ctx.boolean_fill() != Some(true) {
+            self.take_value_flags();
+        }
     }
     /// Set the label for the value
     pub fn set_label(&mut self, label: Option<EcoString>) {
@@ -501,6 +515,7 @@ impl<T: Clone> Array<T> {
     where
         T: Send + Sync,
     {
+        self.meta.reset_flags();
         let row_count = self.row_count();
         let row_len = self.row_len();
         let data = self.data.as_mut_slice();
@@ -558,6 +573,7 @@ impl<T: ArrayValue> Array<T> {
     /// Attempt to get a mutable reference to the scalar value
     pub fn as_scalar_mut(&mut self) -> Option<&mut T> {
         if self.shape.is_empty() {
+            self.meta.reset_flags();
             Some(&mut self.data.as_mut_slice()[0])
         } else {
             None
@@ -715,6 +731,7 @@ impl<T: ArrayValue> Array<T> {
     /// Get a mutable slice of a row
     #[track_caller]
     pub fn row_slice_mut(&mut self, row: usize) -> &mut [T] {
+        self.meta.reset_flags();
         let row_len = self.row_len();
         &mut self.data.as_mut_slice()[row * row_len..(row + 1) * row_len]
     }
@@ -804,7 +821,11 @@ impl<T: Clone> Array<T> {
         }
     }
     /// Convert the elements of the array with a function
-    pub fn convert_with<U: Clone>(self, f: impl FnMut(T) -> U) -> Array<U> {
+    pub fn convert_with<U: Clone>(mut self, f: impl FnMut(T) -> U) -> Array<U> {
+        self.meta.reset_flags();
+        self.map_data(f)
+    }
+    fn map_data<U: Clone>(self, f: impl FnMut(T) -> U) -> Array<U> {
         Array {
             shape: self.shape,
             data: self.data.into_iter().map(f).collect(),
@@ -813,9 +834,10 @@ impl<T: Clone> Array<T> {
     }
     /// Convert the elements of the array with a fallible function
     pub fn try_convert_with<U: Clone, E>(
-        self,
+        mut self,
         f: impl FnMut(T) -> Result<U, E>,
     ) -> Result<Array<U>, E> {
+        self.meta.reset_flags();
         Ok(Array {
             shape: self.shape,
             data: self.data.into_iter().map(f).collect::<Result<_, _>>()?,
@@ -828,15 +850,13 @@ impl<T: Clone> Array<T> {
         T: Into<U>,
         U: Clone,
     {
-        self.convert_ref_with(Into::into)
+        let mut arr = self.clone();
+        arr.meta.mark_boolean(false);
+        arr.map_data(Into::into)
     }
     /// Convert the elements of the array with a function without consuming it
     pub fn convert_ref_with<U: Clone>(&self, f: impl FnMut(T) -> U) -> Array<U> {
-        Array {
-            shape: self.shape.clone(),
-            data: self.data.iter().cloned().map(f).collect(),
-            meta: self.meta.clone(),
-        }
+        self.clone().convert_with(f)
     }
     #[track_caller]
     #[allow(dead_code)]
@@ -850,6 +870,7 @@ impl<T: Clone> Array<T> {
         &mut self,
         depth: usize,
     ) -> impl ExactDoubleIterator<Item = &mut [T]> {
+        self.meta.reset_flags();
         let row_len: usize = self.shape[depth..].iter().product();
         self.data.as_mut_slice().chunks_exact_mut(row_len)
     }
@@ -991,7 +1012,7 @@ impl From<Vec<bool>> for Array<u8> {
 impl From<bool> for Array<u8> {
     fn from(data: bool) -> Self {
         let mut arr = Self::new(Shape::SCALAR, cowslice![u8::from(data)]);
-        arr.meta.flags |= ArrayFlags::BOOLEAN;
+        arr.meta.mark_boolean(true);
         arr
     }
 }
@@ -1553,6 +1574,7 @@ impl<T: ArrayValueSer> From<ArrayRep<T>> for Array<T> {
         }
         arr.meta.mark_sorted_up(is_sorted_up);
         arr.meta.mark_sorted_down(is_sorted_down);
+        arr.meta.mark_boolean(false);
         arr
     }
 }

@@ -98,6 +98,7 @@ impl<T: ArrayValue> Array<T> {
         self.data = new_data;
         self.shape = shape.into();
         self.meta.take_sorted_flags();
+        self.meta.take_value_flags();
         self.validate();
     }
 }

@@ -1025,6 +1025,7 @@ impl<T: ArrayValue> Array<T> {
                 Ok(fill) => {
                     self.data.extend_repeat(&fill.value, self.row_len());
                     self.shape = rest.into();
+                    self.meta.clear_value_flags_for_fill(env.ctx());
                     self.validate();
                     Ok(self)
                 }
@@ -1058,6 +1059,7 @@ impl<T: ArrayValue> Array<T> {
                 Ok(fill) => {
                     self.shape = self.shape[..depth].iter().chain(rest).copied().collect();
                     self.data.extend_repeat(&fill.value, self.shape.elements());
+                    self.meta.clear_value_flags_for_fill(env.ctx());
                     self.validate();
                     Ok(self)
                 }
@@ -1103,6 +1105,7 @@ impl<T: ArrayValue> Array<T> {
                 Ok(fill) => {
                     self.data.extend_repeat(&fill.value, self.row_len());
                     self.shape = rest.into();
+                    self.meta.clear_value_flags_for_fill(env.ctx());
                     self.validate();
                     Ok(self)
                 }
@@ -1135,6 +1138,7 @@ impl<T: ArrayValue> Array<T> {
                     self.shape = self.shape[..depth].iter().chain(rest).copied().collect();
                     self.data.extend_repeat(&fill.value, self.shape.elements());
                     self.meta.take_sorted_flags();
+                    self.meta.clear_value_flags_for_fill(env.ctx());
                     Ok(self)
                 }
                 Err(e) => Err(env
@@ -1653,7 +1657,7 @@ impl<T: ArrayValue> Array<T> {
             }
         }
         let mut arr = Array::new([self.row_count()], mask);
-        arr.meta.flags.set(ArrayFlags::BOOLEAN, true);
+        arr.meta.mark_boolean(true);
         arr.meta.map_keys = map_keys;
         arr
     }
@@ -1843,7 +1847,7 @@ impl<T: RealArrayValue> Array<T> {
                 }
             }
             let mut arr = Array::new(shape, new_data);
-            arr.meta.flags.set(ArrayFlags::BOOLEAN, true);
+            arr.meta.mark_boolean(true);
             arr.into()
         };
         val.validate();

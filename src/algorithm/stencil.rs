@@ -615,6 +615,7 @@ fn fast_adjacent<T>(
 where
     T: ArrayValue + Copy,
 {
+    arr.meta.take_value_flags();
     pad_adjacent_fill(&mut arr, n, env);
     match arr.rank() {
         0 => Err(env.error("Cannot get adjacency of scalar")),

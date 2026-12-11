@@ -33,7 +33,7 @@ impl Value {
                         .map(|&byte| map[byte as usize] as u8)
                         .collect();
                     let mut arr = Array::new(b.shape.clone(), data);
-                    arr.meta.flags.insert(ArrayFlags::BOOLEAN);
+                    arr.meta.mark_boolean(true);
                     return Ok(arr.into());
                 }
                 a.memberof(b, env).map(Into::into)
@@ -147,7 +147,7 @@ impl<T: ArrayValue> Array<T> {
             }
             Array::new(shape, result_data)
         };
-        arr.meta.flags.insert(ArrayFlags::BOOLEAN);
+        arr.meta.mark_boolean(true);
         Ok(arr)
     }
 }
@@ -362,7 +362,7 @@ impl<T: ArrayValue> Array<T> {
                 Err(_) => {
                     let data = cowslice![0; haystack.element_count()];
                     let mut arr = Array::new(haystack.shape.clone(), data);
-                    arr.meta.flags.insert(ArrayFlags::BOOLEAN);
+                    arr.meta.mark_boolean(true);
                     return Ok(arr);
                 }
             }
@@ -438,7 +438,7 @@ impl<T: ArrayValue> Array<T> {
             FillValue::new(0, None),
         );
         arr.validate();
-        arr.meta.flags.insert(ArrayFlags::BOOLEAN);
+        arr.meta.mark_boolean(true);
         Ok(arr)
     }
     /// Try to `mask` this array in another

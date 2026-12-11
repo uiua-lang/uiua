@@ -835,6 +835,7 @@ impl Value {
             let flags = ArrayFlags::from_bits(flags_u)
                 .ok_or_else(|| env.error(format!("Invalid array flags {flags_u:08b}")))?;
             meta.flags = flags;
+            meta.mark_boolean(false);
 
             // Label
             if bytes.len() < size_of::<u32>() {

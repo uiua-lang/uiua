@@ -5,8 +5,8 @@ use std::{convert::identity, mem::take};
 use ecow::{EcoVec, eco_vec};
 
 use crate::{
-    Array, ArrayFlags, ArrayValue, Complex, ImplPrimitive, Node, Ops, Primitive, Shape, SigNode,
-    Signature, Uiua, UiuaResult, Value,
+    Array, ArrayValue, Complex, ImplPrimitive, Node, Ops, Primitive, Shape, SigNode, Signature,
+    Uiua, UiuaResult, Value,
     algorithm::{get_ops, loops::flip, pervade::*, validate_size},
     check::{nodes_clean_sig, nodes_sig},
     cowslice::cowslice,
@@ -59,8 +59,11 @@ pub(crate) fn reduce_impl(f: SigNode, depth: usize, env: &mut Uiua) -> UiuaResul
                 return generic_reduce(f, Value::Complex(nums), depth, env);
             }
         }
-        (Some((prim, _flipped)), Value::Byte(bytes)) => {
+        (Some((prim, _flipped)), Value::Byte(mut bytes)) => {
             let fill = env.ctx().scalar_fill::<f64>().ok().map(|fv| fv.value);
+            if fill.is_some() {
+                bytes.meta.clear_value_flags_for_fill(env.ctx());
+            }
             if fill.is_none() && env.value_fill().is_some() {
                 return generic_reduce(f, Value::Byte(bytes), depth, env);
             }
@@ -522,7 +525,7 @@ where
     let bool = arr.meta.flags.is_boolean();
     let mut arr = fast_reduce_impl(arr, identity, default, depth, f, env)?;
     if bool {
-        arr.meta.flags.set(ArrayFlags::BOOLEAN, true);
+        arr.meta.mark_boolean(true);
         arr.validate();
     }
     Ok(arr)
@@ -979,7 +982,7 @@ where
     let bool = arr.meta.flags.is_boolean();
     let mut arr = fast_scan_impl(arr, f);
     if bool {
-        arr.meta.flags.set(ArrayFlags::BOOLEAN, true);
+        arr.meta.mark_boolean(true);
         arr.validate();
     }
     arr
@@ -1182,6 +1185,7 @@ where
     T: ArrayValue + Copy,
 {
     arr.meta.take_sorted_flags();
+    arr.meta.take_value_flags();
     match arr.shape.len() {
         0 => unreachable!("fast_invscan called on unit array, should have been guarded against"),
         1 => {

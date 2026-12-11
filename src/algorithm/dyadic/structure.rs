@@ -64,6 +64,7 @@ impl<T: Clone> Array<T> {
     }
     #[track_caller]
     pub(crate) fn set_row(&mut self, index: usize, row: Self) {
+        self.meta.reset_flags();
         let row_len = self.row_len();
         let start = index * row_len;
         for (a, b) in self.data.as_mut_slice()[start..].iter_mut().zip(row.data) {
@@ -71,6 +72,7 @@ impl<T: Clone> Array<T> {
         }
     }
     pub(crate) fn insert_row(&mut self, index: usize, row: Self) {
+        self.meta.reset_flags();
         let row_len = row.row_len();
         self.data.reserve(row_len);
         self.data.extend_from_slice(&row.data);
@@ -540,6 +542,7 @@ impl<T: ArrayValue> Array<T> {
                                     );
                                 }
                                 self.meta.take_sorted_flags();
+                                self.meta.clear_value_flags_for_fill(env.ctx());
                             }
                             Err(e) => {
                                 return Err(env
@@ -570,6 +573,7 @@ impl<T: ArrayValue> Array<T> {
                             }
                             self.data.as_mut_slice().rotate_right(diff * row_len);
                             self.meta.take_sorted_flags();
+                            self.meta.clear_value_flags_for_fill(env.ctx());
                         }
                         Err(e) => {
                             return Err(env
@@ -642,6 +646,7 @@ impl<T: ArrayValue> Array<T> {
                                     );
                                 }
                                 arr.meta.take_sorted_flags();
+                                arr.meta.clear_value_flags_for_fill(env.ctx());
                             }
                             Err(e) => {
                                 return Err(env
@@ -682,6 +687,8 @@ impl<T: ArrayValue> Array<T> {
                                     );
                                 }
                                 arr.data.as_mut_slice().rotate_right(diff * row_len);
+                                arr.meta.take_sorted_flags();
+                                arr.meta.clear_value_flags_for_fill(env.ctx());
                             }
                             Err(e) => {
                                 return Err(env
@@ -962,6 +969,7 @@ impl<T: ArrayValue> Array<T> {
             return Ok(self);
         }
         self.meta.take_sorted_flags();
+        self.meta.clear_value_flags_for_fill(env.ctx());
 
         // Single axis case
         if index.len() == 1 {
@@ -1443,6 +1451,7 @@ impl<T: ArrayValue> Array<T> {
                         into.shape[0] += from_row_count;
                         into.shape[0] -= 1;
                         into.meta.take_sorted_flags();
+                        into.meta.take_value_flags();
                         into.validate();
                         return Ok(into);
                     }

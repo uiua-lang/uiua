@@ -132,7 +132,7 @@ impl Value {
                 == other.row_shaped_slice(bi, b_shape.clone())) as u8;
         }
         let mut result = Array::new(shape, data);
-        result.meta.flags.insert(ArrayFlags::BOOLEAN);
+        result.meta.mark_boolean(true);
         let a_meta = self.meta.clone().take_per_meta();
         let b_meta = other.meta.clone().take_per_meta();
         (result.meta).set_per_meta(match (self.row_count(), other.row_count()) {
@@ -213,6 +213,9 @@ impl<T: ArrayValue> Array<T> {
         let elem_count = validate_size_of::<T>([count - 1, self.data.len()])?;
         let has_fill = fill.is_some();
         if let Some(fill) = fill {
+            if elem_count > 0 {
+                self.meta.take_value_flags();
+            }
             self.data.extend_repeat_fill(&fill, elem_count);
         } else {
             self.data.reserve(elem_count);
@@ -278,6 +281,7 @@ impl<T: ArrayValue> Array<T> {
         if self.data.len() < target_len {
             match fill {
                 Ok(fill) => {
+                    self.meta.clear_value_flags_for_fill(env.ctx());
                     let start = self.data.len();
                     self.data.extend_repeat_fill(&fill, target_len - start);
                 }
@@ -1084,6 +1088,7 @@ impl<T: ArrayValue> Array<T> {
             }
         }
         into.meta.take_sorted_flags();
+        into.meta.take_value_flags();
         Ok(into)
     }
 }
@@ -1340,7 +1345,7 @@ impl<T: ArrayValue> Array<T> {
         )?;
 
         if fill.is_some() {
-            self.meta.reset_flags();
+            self.meta.clear_value_flags_for_fill(env.ctx());
         }
         if by.rank().saturating_sub(depth) > 1 {
             self.meta.take_map_keys();

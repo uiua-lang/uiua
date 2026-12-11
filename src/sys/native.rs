@@ -1032,6 +1032,22 @@ impl SysBackend for NativeSys {
             .ok_or_else(|| "Invalid tcp socket handle".to_string())?
             .map_err(|e| e.to_string())
     }
+    fn fetch(&self, url: &str) -> Result<Vec<u8>, String> {
+        let url = if url.contains("://") {
+            Cow::Borrowed(url)
+        } else {
+            Cow::Owned(format!("https://{url}"))
+        };
+        let mut response = ureq::get(url.as_ref())
+            .header("User-Agent", concat!("Uiua/", env!("CARGO_PKG_VERSION")))
+            .call()
+            .map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        (response.body_mut().as_reader())
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        Ok(bytes)
+    }
     fn udp_bind(&self, addr: &str) -> Result<Handle, String> {
         let handle = NATIVE_SYS.new_handle();
         let socket = std::net::UdpSocket::bind(addr).map_err(|e| e.to_string())?;

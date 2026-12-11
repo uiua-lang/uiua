@@ -1,6 +1,6 @@
 use std::{env, fs, io, path::Path, sync::LazyLock};
 
-use crate::{Assembly, Compiler, NativeSys, UiuaResult};
+use uiua::{Assembly, Compiler, NativeSys, UiuaResult};
 
 const STAND_DATA_SIGNATURE: &[u8] = b"Uiua standalone";
 

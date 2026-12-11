@@ -176,9 +176,6 @@ mod run;
 mod run_prim;
 mod shape;
 mod stack;
-#[cfg(feature = "stand")]
-#[doc(hidden)]
-pub mod stand;
 mod sys;
 mod tree;
 mod types;

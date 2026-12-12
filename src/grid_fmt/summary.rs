@@ -1,5 +1,5 @@
 use super::{ElemAlign, Grid, GridFmt, Metagrid};
-use crate::{ArrayValue, Complex, Primitive, Shape};
+use crate::{Array, ArrayValue, Complex, Primitive, Shape, Value, val_as_arr};
 use smallvec::SmallVec;
 use std::num::NonZero;
 
@@ -13,6 +13,7 @@ pub enum Summary {
     Boxes {
         ranks: (usize, usize),
         shapes: (Shape, Shape),
+        types: Vec<char>,
     },
     RangeMean {
         range: (String, String),
@@ -78,7 +79,7 @@ impl Summary {
         for elem in elems.iter().cloned() {
             match pairs.iter().position(|p| eq(&p.0, &elem)) {
                 Some(i) => pairs[i].1 += 1,
-                None if pairs.len() >= T::SUMMARY_MULTISET_MAX_DISTINCT => return None,
+                None if pairs.len() >= T::UNIQUE_LIMIT => return None,
                 None => pairs.push((elem, 1)),
             }
         }
@@ -166,27 +167,58 @@ impl Summary {
             Self::Boxes {
                 ranks: (min_rank, max_rank),
                 shapes: (min_shape, max_shape),
+                types,
             } => {
-                let rows = if min_shape == max_shape {
-                    vec![format!("all shape {min_shape}")] // uniform shape implies uniform rank
-                } else if min_rank == max_rank {
-                    vec![
-                        format!("all rank {min_rank}"),
-                        format!("shapes {min_shape}-{max_shape}"),
-                    ]
-                } else {
-                    vec![
-                        format!("ranks {min_rank}-{max_rank}"),
-                        format!("shapes {min_shape}-{max_shape}"),
-                    ]
+                macro_rules! all_or_range {
+                    ($label:literal, $min:ident, $max:ident) => {
+                        if $min == $max {
+                            (concat!("all ", $label), $min.to_string())
+                        } else {
+                            (concat!($label, "s"), format!("{}-{}", $min, $max))
+                        }
+                    };
+                }
+
+                let mut info = vec![];
+
+                let ranks = (*min_rank, *max_rank);
+                let shapes = (&min_shape[..], &max_shape[..]);
+
+                if min_shape != max_shape && ranks != (1, 1) {
+                    let rank_info = all_or_range!("rank", min_rank, max_rank);
+                    info.push(rank_info);
+                }
+
+                let shape_info = match shapes {
+                    ([], []) => ("all scalar", String::new()),
+                    ([min_len], [max_len]) if ranks == (1, 1) => {
+                        all_or_range!("length", min_len, max_len)
+                    }
+                    (_, _) => all_or_range!("shape", min_shape, max_shape),
                 };
+                info.push(shape_info);
+
+                let type_info = match &types[..] {
+                    [ty] => ("all type", ty.to_string()),
+                    _ => ("types", join(" ", types)),
+                };
+                info.push(type_info);
 
                 if multiline {
-                    let mut grid = Grid::from_utf8_rows(rows);
-                    grid.align_center(grid.len_1());
-                    grid
+                    let f = |a: &str, b: &str| [a, " ", b].map(Grid::from_utf8).to_vec();
+                    let mut metagrid = Grid(info.iter().map(|(a, b)| f(a, b)).collect());
+                    metagrid.align_column(0, ElemAlign::Right);
+                    metagrid.align_column(2, ElemAlign::Left);
+                    metagrid.flatten()
                 } else {
-                    Grid::from_utf8(&rows.join(", "))
+                    let f = |a: &str, b: &str| {
+                        if b.is_empty() {
+                            a.into()
+                        } else {
+                            format!("{a} {b}")
+                        }
+                    };
+                    Grid::from_utf8(&join(", ", info.iter().map(|(a, b)| f(a, b))))
                 }
             }
             Self::RangeMean { range, mean } => {
@@ -273,11 +305,32 @@ impl Summary {
 }
 
 pub trait Summarize: Sized {
+    /// The maximum rank allowed before a summary is required
+    const RANK_LIMIT: usize = 8;
+    /// The maximum element count allowed before a summary is required
+    const COUNT_LIMIT: usize = 3600;
+    /// The maximum unique element count allowed for a multiset summary
+    const UNIQUE_LIMIT: usize = 5;
+
     /// Summarize the elements of an array of this type
     fn summarize(elems: &[Self]) -> Option<Summary>;
     /// Compute the mean of a dataset that has been condensed into a multiset.
     fn multiset_mean(_pairs: &[(Self, usize)]) -> Option<String> {
         None
+    }
+
+    /// Decide whether an array needs to be summarized.
+    fn requires_summary(array: &Array<Self>) -> bool {
+        array.rank() > Self::RANK_LIMIT
+            || Self::total_element_count(&array.data, Self::COUNT_LIMIT) > Self::COUNT_LIMIT
+    }
+
+    /// Get the total number of scalars in an array, including both boxes and their contents.
+    ///
+    /// If the true count exceeds `limit`, then this function may return early
+    /// with an underestimate that is still larger than `limit`.
+    fn total_element_count(elems: &[Self], _limit: usize) -> usize {
+        elems.len()
     }
 }
 
@@ -388,6 +441,8 @@ impl Summarize for Complex {
 
 #[cfg(feature = "ga")]
 impl Summarize for crate::Multivector {
+    const COUNT_LIMIT: usize = 100;
+
     fn summarize(mvs: &[Self]) -> Option<Summary> {
         let mut dims = Vec::new();
         let mut flavors = Vec::new();
@@ -484,6 +539,8 @@ impl Summarize for char {
 }
 
 impl Summarize for crate::Boxed {
+    const COUNT_LIMIT: usize = 7200;
+
     fn summarize(elems: &[Self]) -> Option<Summary> {
         if elems.is_empty() {
             return None;
@@ -498,10 +555,33 @@ impl Summarize for crate::Boxed {
         let min_shape = shapes().min_by_key(|s| (s.elements(), s.rank(), *s))?;
         let max_shape = shapes().max_by_key(|s| (s.elements(), s.rank(), *s))?;
 
+        let mut types = Vec::with_capacity(8);
+        for elem in elems {
+            // TODO: skip elements that can't return a domain symbol that isn't already in the list
+            types.push(elem.0.domain_symbol());
+            types.sort_unstable();
+            types.dedup();
+        }
+
         Some(Summary::Boxes {
             ranks: (min_rank, max_rank),
             shapes: (min_shape.clone(), max_shape.clone()),
+            types,
         })
+    }
+
+    fn total_element_count(elems: &[Self], limit: usize) -> usize {
+        let mut n = elems.len(); // Count each box as an element
+        for elem in elems {
+            if n > limit {
+                break;
+            }
+            let elem_len = val_as_arr!(&elem.0, |arr| Summarize::total_element_count(
+                &arr.data, limit
+            ));
+            n = n.saturating_add(elem_len);
+        }
+        n
     }
 }
 

@@ -256,7 +256,6 @@ impl GridFmt for crate::Multivector {
     /// because an individual pretty-printed multivector
     /// will (usually) already contain single spaces.
     const SEPARATION: usize = 2;
-    const SUMMARY_MIN_ELEMS: usize = 100;
 
     fn fmt_grid(&self, _: GridFmtParams) -> Grid {
         let dims = self.dims();

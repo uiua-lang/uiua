@@ -11,6 +11,7 @@
   libxkbcommon,
   wayland,
   xorg,
+  glibcLocales,
   doCheck ? true,
 }:
 let
@@ -47,10 +48,14 @@ let
       pkg-config
       rustPlatform.bindgenHook
       makeBinaryWrapper
+      glibcLocales
     ];
     buildInputs = [ libffi ] ++ lib.optionals stdenv.hostPlatform.isLinux [ alsa-lib ];
     # https://crane.dev/faq/rebuilds-bindgen.html
     env.NIX_OUTPATH_USED_AS_RANDOM_SEED = "uiuarustbg";
+    env.LOCAL_ARCHIVE = "${glibcLocales}/lib/locale/locale-archive";
+    env.LANG = "en_US.UTF-8";
+    env.LC_ALL = "en_US.UTF-8";
   };
   cargoArtifacts = craneLib.buildDepsOnly commonArgs;
   totalArgs = commonArgs // {

@@ -1140,7 +1140,7 @@ impl Compiler {
                         Node::ImplMod(ImplPrimitive::BothImpl(_), args, _) => {
                             args.iter().all(|sn| fixable(&sn.node))
                         }
-                        Node::Prim(prim, _) => [
+                        &Node::Prim(prim, _) if prim != Identity => [
                             PrimClass::MonadicPervasive,
                             PrimClass::DyadicPervasive,
                             PrimClass::Arguments,

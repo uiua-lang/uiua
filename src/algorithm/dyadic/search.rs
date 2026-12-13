@@ -415,16 +415,42 @@ impl<T: ArrayValue> Array<T> {
         } else if !needle.data.is_empty() && haystack.shape.iter().all(|&d| d > 0) {
             let row_len = searched_for_shape.last().copied().unwrap_or(1);
             let rows = needle.data.chunks_exact(row_len);
+            let haystack_data = haystack.data.as_slice();
             let mut indices =
-                SearchIndices::new(&searched_for_shape, &haystack.shape, &temp_output_shape);
+                search_indices(&searched_for_shape, &haystack.shape, &temp_output_shape);
             for found in data_slice {
                 let start = indices.next().unwrap();
-                *found = rows.clone().enumerate().all(|(i, row)| {
-                    let offset = start + indices.row_offset(i);
-                    (haystack.data[offset..][..row_len].iter())
+                let matches_row = |row: &[T], offset: usize| {
+                    (haystack_data[start + offset..][..row_len].iter())
                         .zip(row)
                         .all(|(a, b)| a.array_eq(b))
-                }) as u8;
+                };
+                // Once all row offsets are cached, keep cache misses out of the comparison loop
+                *found = if indices.row_offsets.len() == rows.len() {
+                    #[inline(never)]
+                    fn find_cached_rows<T: ArrayValue>(
+                        haystack: &[T],
+                        needle: &[T],
+                        row_len: usize,
+                        offsets: &[usize],
+                    ) -> bool {
+                        (needle.chunks_exact(row_len).zip(offsets)).all(|(row, &offset)| {
+                            (haystack[offset..][..row_len].iter())
+                                .zip(row)
+                                .all(|(a, b)| a.array_eq(b))
+                        })
+                    }
+                    find_cached_rows(
+                        &haystack_data[start..],
+                        needle.data.as_slice(),
+                        row_len,
+                        &indices.row_offsets,
+                    )
+                } else {
+                    rows.clone()
+                        .enumerate()
+                        .all(|(i, row)| matches_row(row, indices.row_offset(i)))
+                } as u8;
             }
         }
         let mut arr = Array::new(temp_output_shape, data);
@@ -490,7 +516,7 @@ impl<T: ArrayValue> Array<T> {
                 .collect();
             let row_len = *needle_shape.last().unwrap();
             let rows = needle.data.chunks_exact(row_len);
-            let mut indices = SearchIndices::new(&needle_shape, &haystack.shape, &window_shape);
+            let mut indices = search_indices(&needle_shape, &haystack.shape, &window_shape);
             let mut match_num = 0u64;
             while let Some(start) = indices.next() {
                 let matches = rows.clone().enumerate().all(|(i, row)| {
@@ -513,67 +539,51 @@ impl<T: ArrayValue> Array<T> {
     }
 }
 
-struct SearchIndices<'a> {
-    strides: Vec<usize>,
-    row_shape: Shape,
+struct SearchIndices<I> {
+    starts: I,
+    rows: I,
     row_offsets: Vec<usize>,
-    curr: Vec<usize>,
-    corner: Vec<usize>,
-    window_shape: &'a [usize],
-    start: Option<usize>,
 }
 
-impl<'a> SearchIndices<'a> {
-    #[inline]
-    fn new(needle_shape: &Shape, haystack_shape: &Shape, window_shape: &'a [usize]) -> Self {
-        let rank = haystack_shape.len();
-        let mut strides = vec![1; rank];
-        for i in (1..rank).rev() {
-            strides[i - 1] = strides[i] * haystack_shape[i];
-        }
-        let row_shape = Shape::from(&needle_shape[..rank.saturating_sub(1)]);
-        Self {
-            strides,
-            curr: Vec::with_capacity(row_shape.len()),
-            row_shape,
-            row_offsets: vec![0],
-            corner: vec![0; rank],
-            window_shape,
-            start: Some(0),
-        }
+#[inline]
+fn search_indices(
+    needle_shape: &Shape,
+    haystack_shape: &Shape,
+    window_shape: &Shape,
+) -> SearchIndices<impl ExactSizeIterator<Item = usize> + use<>> {
+    let rank = haystack_shape.len();
+    let strides = haystack_shape.strides();
+    let row_shape = Shape::from(&needle_shape[..rank.saturating_sub(1)]);
+    SearchIndices {
+        starts: window_shape.indices_with_strides(&strides),
+        rows: row_shape.indices_with_strides(&strides[..row_shape.len()]),
+        row_offsets: Vec::new(),
     }
+}
+
+impl<I: Iterator<Item = usize>> SearchIndices<I> {
     #[inline]
     fn row_offset(&mut self, i: usize) -> usize {
         // Cache offsets only as far as comparisons reach into the needle
         if let Some(&offset) = self.row_offsets.get(i) {
             offset
         } else {
-            self.row_shape.flat_to_dims(i, &mut self.curr);
-            let offset = (self.curr.iter().zip(&self.strides))
-                .map(|(i, s)| i * s)
-                .sum();
-            self.row_offsets.push(offset);
-            offset
+            self.next_row_offset()
         }
+    }
+    #[cold]
+    #[inline(never)]
+    fn next_row_offset(&mut self) -> usize {
+        let offset = self.rows.next().unwrap();
+        self.row_offsets.push(offset);
+        offset
     }
 }
 
-impl Iterator for SearchIndices<'_> {
+impl<I: Iterator<Item = usize>> Iterator for SearchIndices<I> {
     type Item = usize;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        let start = self.start?;
-        let mut next = start;
-        self.start = None;
-        for i in (0..self.corner.len()).rev() {
-            if self.corner[i] + 1 < self.window_shape[i] {
-                self.corner[i] += 1;
-                self.start = Some(next + self.strides[i]);
-                break;
-            }
-            next -= self.corner[i] * self.strides[i];
-            self.corner[i] = 0;
-        }
-        Some(start)
+        self.starts.next()
     }
 }

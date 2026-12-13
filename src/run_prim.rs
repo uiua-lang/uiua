@@ -1886,17 +1886,31 @@ impl ImplPrimitive {
             }
             ImplPrimitive::FixMatchRanks => {
                 let [f] = get_ops(ops, env)?;
-                let vals = env.top_n_mut(f.sig.args())?;
-                let max_rank = vals.iter().map(|v| v.rank()).max().unwrap_or(0);
-                for val in vals {
-                    if val.rank() == 0 {
-                        continue;
+                let sig = f.sig;
+                let bottom = env.require_height(sig.args())?;
+                if (env.stack()[bottom..].iter()).any(|v| env.ctx().fill_for_val(v).is_some()) {
+                    // Fill prevents the fixing behavior and we fall back to retropose
+                    env.stack_mut()[bottom..]
+                        .iter_mut()
+                        .for_each(|v| v.retropose_depth(0));
+                    env.exec(f)?;
+                    env.top_n_mut(sig.outputs())?
+                        .iter_mut()
+                        .for_each(|v| v.retropose_depth(0));
+                } else {
+                    // Fixing behavior for fast pervasives
+                    let vals = &mut env.stack_mut()[bottom..];
+                    let max_rank = vals.iter().map(|v| v.rank()).max().unwrap_or(0);
+                    for val in vals {
+                        if val.rank() == 0 {
+                            continue;
+                        }
+                        while val.rank() < max_rank {
+                            val.fix();
+                        }
                     }
-                    while val.rank() < max_rank {
-                        val.fix();
-                    }
+                    env.exec(f)?;
                 }
-                env.exec(f)?;
             }
             ImplPrimitive::FoldGif => {
                 let [f] = get_ops(ops, env)?;

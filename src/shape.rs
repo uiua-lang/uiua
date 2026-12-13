@@ -168,6 +168,54 @@ impl Shape {
     pub fn truncate(&mut self, len: usize) {
         self.dims.truncate(len);
     }
+    /// Strides for this shape
+    pub(crate) fn strides(&self) -> SmallVec<[usize; INLINE_DIMS]> {
+        let mut strides = self.reversed_strides();
+        strides.reverse();
+        strides
+    }
+    pub(crate) fn reversed_strides(&self) -> SmallVec<[usize; INLINE_DIMS]> {
+        (self.iter().rev())
+            .scan(1, |stride, &dim| {
+                let current = *stride;
+                *stride *= dim;
+                Some(current)
+            })
+            .collect()
+    }
+    /// Iterate coordinates as offsets using the given strides
+    pub(crate) fn indices_with_strides(
+        &self,
+        strides: &[usize],
+    ) -> impl ExactSizeIterator<Item = usize> + use<> {
+        assert_eq!(self.len(), strides.len());
+        // Dimension, stride, and current coordinate, excluding singleton axes
+        let mut axes: SmallVec<[(usize, usize, usize); 4]> = (self.iter().zip(strides))
+            .filter(|&(&dim, _)| dim > 1)
+            .map(|(&dim, &stride)| (dim, stride, 0))
+            .collect();
+        let count = if self.contains(&0) {
+            0
+        } else {
+            self.elements()
+        };
+        let mut index = 0;
+        (0..count).map(move |i| {
+            let current = index;
+            if i + 1 < count {
+                for (dim, stride, coord) in axes.iter_mut().rev() {
+                    if *coord + 1 < *dim {
+                        *coord += 1;
+                        index += *stride;
+                        break;
+                    }
+                    index -= *coord * *stride;
+                    *coord = 0;
+                }
+            }
+            current
+        })
+    }
     pub(crate) fn flat_to_dims(&self, flat: usize, index: &mut Vec<usize>) {
         index.clear();
         let mut flat = flat;

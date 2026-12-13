@@ -132,6 +132,19 @@ impl<'a> Context<'a> {
     pub fn number_only_fill(&self) -> bool {
         self.array_fill::<u8>().is_err() && self.array_fill::<f64>().is_ok()
     }
+    pub fn fill_for_val(&self, val: &Value) -> Option<FillValue<&Value>> {
+        let fill = self.value_fill()?;
+        match (val, fill.value) {
+            (Value::Byte(_) | Value::Num(_), Value::Byte(_) | Value::Num(_)) => {}
+            (Value::Char(_), Value::Char(_)) => {}
+            (Value::Complex(_), Value::Byte(_) | Value::Num(_) | Value::Complex(_)) => {}
+            #[cfg(feature = "ga")]
+            (Value::Mv(_), Value::Byte(_) | Value::Num(_) | Value::Complex(_) | Value::Mv(_)) => {}
+            (Value::Box(_), _) => {}
+            _ => return None,
+        }
+        Some(fill)
+    }
     pub fn boolean_fill(&self) -> Option<bool> {
         let values = &self.frame()?.values;
         values.first()?;

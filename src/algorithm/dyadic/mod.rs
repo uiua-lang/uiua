@@ -1959,22 +1959,19 @@ impl<T: ArrayValue> Array<T> {
 
         let mut data = self.data.clone();
         data.truncate(new_shape.elements());
-        let considered_orig_shape = Shape::from(&self.shape[..self.rank() - trailing_dims]);
+        let considered_orig_rank = self.rank() - trailing_dims;
         let considered_new_shape = Shape::from(&new_shape[..new_shape.len() - trailing_dims]);
-        let trailing_row_len: usize = self.shape[considered_orig_shape.len()..].iter().product();
-        let mut orig_index = vec![0; considered_orig_shape.len()];
-        let mut new_index = vec![0; considered_new_shape.len()];
-        for (i, row) in data
+        let trailing_row_len: usize = self.shape[considered_orig_rank..].iter().product();
+        let mut strides = vec![0; considered_new_shape.len()];
+        for (&axis, stride) in (undices[..considered_orig_rank].iter()).zip(self.shape.strides()) {
+            strides[axis] += stride;
+        }
+        for (row, j) in data
             .as_mut_slice()
             .chunks_exact_mut(trailing_row_len)
-            .enumerate()
+            .zip(considered_new_shape.indices_with_strides(&strides))
         {
-            considered_new_shape.flat_to_dims(i, &mut new_index);
-            for (j, oi) in orig_index.iter_mut().enumerate() {
-                *oi = new_index[undices[j]];
-            }
-            let j = considered_orig_shape.dims_to_flat(&orig_index).unwrap();
-            row.clone_from_slice(&self.data[j * trailing_row_len..][..trailing_row_len]);
+            row.clone_from_slice(&self.data[j..][..trailing_row_len]);
         }
 
         Ok(Array::new(new_shape, data))

@@ -24,7 +24,6 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     Boxed, Complex, Context, Primitive, Shape, Uiua, UiuaResult, WILDCARD_NAN,
-    algorithm::dyadic::derive_orient_rotations,
     array::*,
     cowslice::{CowSlice, cowslice},
     grid_fmt::{CharFmt, GridFmt},
@@ -1365,45 +1364,42 @@ impl<T: ArrayValue> Array<T> {
         if depth == 0 && self.is_map() {
             self.meta.take_map_keys();
         }
-        if self.rank() == 0 {
+        // Early returns if nothing would actually happen
+        if self.rank() <= 1 {
             return;
         }
         depth = depth.min(self.rank());
         let trans_rank = self.rank() - depth;
-        // Early return if nothing would actually happen
         if trans_rank < 2 {
             return;
         }
         self.meta.take_sorted_flags();
-        // Early return if any dimension is 0, because there are no elements
-        if self.shape[depth..].contains(&0) || depth > 0 && self.shape[depth - 1] == 0 {
+        // Empty arrays and singleton axes only need a shape change
+        if self.data.is_empty() || self.shape[depth..].iter().filter(|&&d| d > 1).count() <= 1 {
             self.shape[depth..].reverse();
             return;
         }
-        // If depth is 0, we can use orient/transpose as an optimization
-        if depth == 0 {
-            let undices = (0..self.rank()).rev().collect::<Vec<_>>();
-            for (depth, amnt) in derive_orient_rotations(self.rank(), &undices) {
-                self.transpose_depth(depth, amnt);
-            }
+        if trans_rank == 2 {
+            self.transpose_depth(depth, 1);
             return;
         }
-        let subshape = Shape::from(&self.shape[depth..]);
-        let newshape = Shape::from_iter(subshape.iter().rev().copied());
-        let chunk_size = subshape.elements();
-        let data_slice = self.data.as_mut_slice();
-        let mut temp = data_slice[..chunk_size].to_vec();
-        let mut dims = vec![0; subshape.len()];
-        // Divide the array into chunks at the given depth
-        for data in data_slice.chunks_exact_mut(chunk_size) {
-            for i in 0..chunk_size {
-                subshape.flat_to_dims(i, &mut dims);
-                dims.reverse();
-                let j = newshape.dims_to_flat(&dims).unwrap();
-                temp[j] = data[i].clone();
+        let mut chunk_shape = self.shape.subshape(depth..);
+        let chunk_size = chunk_shape.elements();
+        let strides = chunk_shape.reversed_strides();
+        chunk_shape.reverse();
+        let indices = chunk_shape.indices_with_strides(&strides);
+        let mut data = EcoVec::with_capacity(self.data.len());
+        if chunk_size == self.data.len() {
+            // SAFETY: indices_with_strides has a well-known length
+            unsafe { data.extend_from_trusted(indices.map(|i| self.data[i].clone())) };
+        } else {
+            let indices: Vec<_> = indices.collect();
+            for chunk in self.data.chunks_exact(chunk_size) {
+                // SAFETY: indices_with_strides has a well-known length
+                unsafe { data.extend_from_trusted(indices.iter().map(|&i| chunk[i].clone())) };
             }
-            data.swap_with_slice(&mut temp);
         }
+        self.data = data.into();
         self.shape[depth..].reverse();
     }
 }

@@ -170,10 +170,23 @@ impl Compiler {
                 // Hash file and determine cache path
                 let ua_hash = hash_bytes(&bytes);
                 let cache_subpath = match file_kind {
-                    FileScopeKind::Source => PathBuf::from(format!(
-                        "{}/{ua_hash:016x}.uasm",
-                        path.with_extension("").display()
-                    )),
+                    FileScopeKind::Source => {
+                        let file = format!("{ua_hash:016x}.uasm");
+                        let stem = path.with_extension("");
+                        let mut components = stem.components();
+
+                        match components.try_fold(0usize, |n, component| match component {
+                            Component::ParentDir => ControlFlow::Continue(n + 1),
+                            Component::Prefix(_) | Component::RootDir => ControlFlow::Continue(n),
+                            first => ControlFlow::Break((n, first)),
+                        }) {
+                            ControlFlow::Continue(n) => PathBuf::from(n.to_string()).join(file),
+                            ControlFlow::Break((n, first)) => PathBuf::from(n.to_string())
+                                .join(first)
+                                .join(components.as_path())
+                                .join(file),
+                        }
+                    }
                     FileScopeKind::Git => {
                         let mut p = PathBuf::new();
                         if let Some(author) = path.components().nth_back(2) {

@@ -4112,10 +4112,11 @@ sys_op! {
     (1[1], ReadLines, Stream, "&rl", "read lines", Mutating),
     /// Write an array to a stream
     ///
+    /// Expects a stream handle and a scalar or rank-`1` array of either numbers or characters. If numbers they must form a valid UTF-8 byte sequence.
     /// If the stream is a file, the file may not be written to until it is closed with [&cl].
     /// The stream handle `1` is stdout.
     /// The stream handle `2` is stderr.
-    /// ex: &cl ⊸&w "Hello, world!" &fc "file.txt"
+    /// ex: &cl ⊸&w 0xf0_0x9f_0x8c_0x8d ⊸&w "Hello, " &fc "file.txt"
     ///   : &fras "file.txt"
     (2(0), Write, Stream, "&w", "write", Mutating),
     /// Move to an absolute position in a file stream
@@ -4203,7 +4204,7 @@ sys_op! {
     (1, FReadAllBytes, Filesystem, "&frab", "file - read all to bytes"),
     /// Write the entire contents of an array to a file
     ///
-    /// Expects a path and a rank-`1` array of either numbers or characters.
+    /// Expects a path and a scalar or rank-`1` array of either numbers or characters. If numbers they must form a valid UTF-8 byte sequence.
     /// The file will be created if it does not exist and overwritten if it does.
     ///
     /// The editor on the website has a virtual filesystem. Files written with [&fwa] can be read with [&fras] or [&frab].
@@ -4213,13 +4214,13 @@ sys_op! {
     (2(0), FWriteAll, Filesystem, "&fwa", "file - write all", Mutating),
     /// Append the entire contents of an array to a file
     ///
-    /// Expects a path and a rank-`1` array of either numbers or characters.
+    /// Expects a path and a scalar or rank-`1` array of either numbers or characters. If numbers they must form a valid UTF-8 byte sequence.
     /// The file will be created if it does not exist
     ///
     /// The editor on the website has a virtual filesystem. Files written with [&faa] can be read with [&fras] or [&frab].
     /// ex: Path ← "test.txt"
     ///   : &faa Path "Hello, "
-    ///   : &faa Path "World!"
+    ///   : &faa Path 0xf0_0x9f_0x8c_0x8e
     ///   : &fras Path
     (2(0), FAppendAll, Filesystem, "&faa", "file - append all", Mutating),
     /// Show an image

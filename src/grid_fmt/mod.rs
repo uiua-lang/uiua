@@ -441,6 +441,15 @@ fn wrap_grid(grid: &mut Grid, max_width: usize) {
         old_line.append_1(ellipsis.clone());
         lines.push(ellipsis.clone().join_1(new_line));
     }
+    for line in &mut lines {
+        let rows = &mut line.0;
+        let bottom = rows.pop();
+        let f = |c: &char| "… │║".contains(*c);
+        while rows.last().is_some_and(|row| row.iter().all(f)) {
+            rows.pop();
+        }
+        rows.extend(bottom);
+    }
     lines.last_mut().unwrap().align_left(max_width);
     *grid = lines.into_iter().reduce(Grid::join_0).unwrap();
 

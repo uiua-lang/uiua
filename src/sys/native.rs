@@ -23,7 +23,7 @@ use portable_atomic::{self as atomic, AtomicBool, AtomicU64}; // add support for
 use crate::{
     BigConstant, GitTarget, Handle, MetaPtr, ReadLinesFn, ReadLinesReturnFn, SysBackend, Uiua,
     Value,
-    grid_fmt::{GridFmt, GridFmtParams},
+    grid_fmt::{Grid, GridFmt, GridFmtParams},
     terminal_size,
 };
 
@@ -1416,14 +1416,20 @@ pub fn print_stack(stack: &[Value], color: bool) {
     if stack.is_empty() {
         return;
     }
+    let params = GridFmtParams::default().with_label(true);
+    let max_width = terminal_size().map_or(80, |(w, _)| w);
     if stack.len() == 1 || !color {
         for value in stack {
-            eprintln!("{}", value.show());
+            let mut grid = value.fmt_grid(params);
+            fit_to_terminal(&mut grid, &value.shape, max_width);
+            eprintln!("{}", grid.flatten_to_string());
         }
         return;
     }
     for (value, rgb) in stack.iter().zip(rainbow(terminal_is_light())) {
-        eprintln!("{}", value.show().custom_color(rgb));
+        let mut grid = value.fmt_grid(params);
+        fit_to_terminal(&mut grid, &value.shape, max_width);
+        eprintln!("{}", grid.flatten_to_string().custom_color(rgb));
     }
 }
 
@@ -1460,12 +1466,8 @@ fn format_stack_lines(stack_lines: &[Vec<Value>], color: bool) -> impl Iterator<
     let mut batches = Vec::new();
     let mut color_cycle = rainbow(color && terminal_is_light());
     let max_width = terminal_size().map_or(80, |(w, _)| w);
-    let params = GridFmtParams {
-        label: true,
-        ..Default::default()
-    };
+    let params = GridFmtParams::default().with_label(true);
     for line in stack_lines {
-        let grids = line.iter().rev().map(|val| val.fmt_grid(params));
         // Split each caller-provided "stack line" into "groups" that try to fit within the terminal width.
         // If an individual grid exceeds terminal width (which may happen for single-line grids),
         // it will get its own group and rely on the terminal for wrapping.
@@ -1473,7 +1475,9 @@ fn format_stack_lines(stack_lines: &[Vec<Value>], color: bool) -> impl Iterator<
             let mut groups = Vec::new();
             let mut curr_width = 2;
             let mut curr_group = Vec::new();
-            for grid in grids {
+            for val in line {
+                let mut grid = val.fmt_grid(params);
+                fit_to_terminal(&mut grid, &val.shape, max_width.saturating_sub(4).max(4));
                 assert!(grid.is_rectangular());
                 let width = grid.len_1() + 2;
                 if curr_width + width > max_width {
@@ -1527,4 +1531,69 @@ fn format_stack_lines(stack_lines: &[Vec<Value>], color: bool) -> impl Iterator<
         }
     }
     batches.into_iter().flatten()
+}
+
+fn fit_to_terminal(grid: &mut Grid, array_shape: &[usize], max_width: usize) {
+    if grid.len_0() == 1 {
+        return; // If the pretty-printed array is only a single row, then regular wrapping is fine
+    }
+
+    let desired_width = grid.len_1();
+    if desired_width <= max_width {
+        return; // We have enough space
+    }
+
+    if array_shape.len() == 1 && array_shape[0] > 1 {
+        // The pretty-print may be multiline, but the actual value is a list, so we can wrap it ourselves
+        wrap_grid(grid, max_width);
+    } else {
+        let diff = desired_width - max_width;
+        // The value is a grid, so there isn't really a better option than just truncating
+        for row in grid.rows_mut() {
+            row.truncate(max_width);
+            let last = row.last_mut().unwrap();
+            if diff > 1 || !last.is_whitespace() {
+                *last = '…';
+            }
+        }
+    }
+}
+
+fn wrap_grid(grid: &mut Grid, max_width: usize) {
+    let height = grid.len_0();
+    let mut lines = vec![take(grid)];
+
+    let mut ellipsis = Grid::from_scalar_shape('…', (height, 1));
+    // This code mostly expects to be dealing with a multiline list,
+    // so the top and bottom rows are going to be almost entirely blank
+    ellipsis.0.first_mut().unwrap()[0] = ' ';
+    ellipsis.0.last_mut().unwrap()[0] = ' ';
+
+    while lines.last().unwrap().len_1() > max_width {
+        let old_line = lines.last_mut().unwrap();
+        let mut new_line = Grid::new();
+        for row in old_line.rows_mut() {
+            new_line.push(row.split_off(max_width - 1));
+        }
+        old_line.append_1(ellipsis.clone());
+        lines.push(ellipsis.clone().join_1(new_line));
+    }
+    for line in &mut lines {
+        let rows = &mut line.0;
+        let bottom = rows.pop();
+        let f = |c: &char| "… │║".contains(*c);
+        while rows.last().is_some_and(|row| row.iter().all(f)) {
+            rows.pop();
+        }
+        rows.extend(bottom);
+    }
+    lines.last_mut().unwrap().align_left(max_width);
+    *grid = lines.into_iter().reduce(Grid::join_0).unwrap();
+
+    // Deduplicate completely-blank rows
+    for y in (1..grid.len_0()).rev() {
+        if grid.0[y - 1..=y].iter().flatten().all(|c| *c == ' ') {
+            grid.0.remove(y);
+        }
+    }
 }

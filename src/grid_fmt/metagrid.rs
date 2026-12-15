@@ -118,6 +118,15 @@ impl Grid<char> {
                 .collect(),
         )
     }
+    pub fn flatten_to_string(&self) -> String {
+        self.rows().fold(String::new(), |mut buf, row| {
+            if !buf.is_empty() {
+                buf.push('\n');
+            }
+            buf.extend(row);
+            buf
+        })
+    }
 
     fn align<F: Fn(&[char]) -> usize>(&mut self, width: usize, f: F) {
         for row in self.rows_mut() {

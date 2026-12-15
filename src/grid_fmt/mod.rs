@@ -1,11 +1,6 @@
 //! Pretty printing Uiua arrays
 
-use std::{
-    any::TypeId,
-    borrow::Cow,
-    iter::{once, repeat_n},
-    mem::take,
-};
+use std::{any::TypeId, borrow::Cow, iter::repeat_n, mem::take};
 
 use ecow::EcoString;
 
@@ -14,7 +9,7 @@ use crate::{
     algorithm::map::MapKeys,
     array::{Array, ArrayValue},
     boxed::Boxed,
-    terminal_size, val_as_arr,
+    val_as_arr,
     value::Value,
 };
 
@@ -22,7 +17,8 @@ mod metagrid;
 mod scalar;
 mod summary;
 
-use metagrid::{Grid, Line, Metagrid};
+pub(crate) use metagrid::Grid;
+use metagrid::{Line, Metagrid};
 pub use summary::Summarize;
 #[allow(
     unused_imports,
@@ -53,6 +49,13 @@ pub struct GridFmtParams {
     pub(crate) multiline: bool,
 }
 
+impl GridFmtParams {
+    pub(crate) fn with_label(mut self, label: bool) -> Self {
+        self.label = label;
+        self
+    }
+}
+
 pub trait GridFmt: Sized {
     /// Delimiters for formatting
     const FORMAT_DELIMS: (&'static str, &'static str) = ("[", "]");
@@ -74,16 +77,8 @@ pub trait GridFmt: Sized {
 
     fn fmt_grid(&self, params: GridFmtParams) -> Grid;
     fn grid_string(&self, label: bool) -> String {
-        let mut s: String = self
-            .fmt_grid(GridFmtParams {
-                label,
-                ..Default::default()
-            })
-            .rows()
-            .flat_map(|row| row.iter().copied().chain(once('\n')))
-            .collect();
-        s.pop();
-        s
+        self.fmt_grid(GridFmtParams::default().with_label(label))
+            .flatten_to_string()
     }
     /// Get SoA rows
     fn soa_rows(_arr: &Array<Self>) -> Option<Vec<(&EcoString, &Value)>> {
@@ -311,7 +306,6 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             if let Some(label) = meta.label.as_ref().filter(|_| params.label) {
                 add_label(grid, params, label);
             }
-            fit_to_terminal(grid, shape);
         }
         extras(
             &mut grid,
@@ -388,77 +382,6 @@ fn add_label(grid: &mut Grid, params: GridFmtParams, label: &str) {
     }
 
     grid.align_left(grid.len_1());
-}
-
-fn fit_to_terminal(grid: &mut Grid, array_shape: &[usize]) {
-    if cfg!(test) {
-        return; // Pretty-printing unit tests shouldn't be sensitive to terminal size
-    } else if grid.len_0() == 1 {
-        return; // If the pretty-printed array is only a single row, then regular wrapping is fine
-    }
-
-    // TODO: user invocations of the `pretty` function should probably also bail,
-    // but we have no idea whether the current pretty-print is from that or the interpreter.
-
-    let max_width = terminal_size().map_or(1000, |(w, _)| w.saturating_sub(4).max(4));
-    let desired_width = grid.len_1();
-    if desired_width <= max_width {
-        return; // We have enough space
-    }
-
-    if array_shape.len() == 1 && array_shape[0] > 1 {
-        // The pretty-print may be multiline, but the actual value is a list, so we can wrap it ourselves
-        wrap_grid(grid, max_width);
-    } else {
-        let diff = desired_width - max_width;
-        // The value is a grid, so there isn't really a better option than just truncating
-        for row in grid.rows_mut() {
-            row.truncate(max_width);
-            let last = row.last_mut().unwrap();
-            if diff > 1 || !last.is_whitespace() {
-                *last = '…';
-            }
-        }
-    }
-}
-
-fn wrap_grid(grid: &mut Grid, max_width: usize) {
-    let height = grid.len_0();
-    let mut lines = vec![take(grid)];
-
-    let mut ellipsis = Grid::from_scalar_shape('…', (height, 1));
-    // This code mostly expects to be dealing with a multiline list,
-    // so the top and bottom rows are going to be almost entirely blank
-    ellipsis.0.first_mut().unwrap()[0] = ' ';
-    ellipsis.0.last_mut().unwrap()[0] = ' ';
-
-    while lines.last().unwrap().len_1() > max_width {
-        let old_line = lines.last_mut().unwrap();
-        let mut new_line = Grid::new();
-        for row in old_line.rows_mut() {
-            new_line.push(row.split_off(max_width - 1));
-        }
-        old_line.append_1(ellipsis.clone());
-        lines.push(ellipsis.clone().join_1(new_line));
-    }
-    for line in &mut lines {
-        let rows = &mut line.0;
-        let bottom = rows.pop();
-        let f = |c: &char| "… │║".contains(*c);
-        while rows.last().is_some_and(|row| row.iter().all(f)) {
-            rows.pop();
-        }
-        rows.extend(bottom);
-    }
-    lines.last_mut().unwrap().align_left(max_width);
-    *grid = lines.into_iter().reduce(Grid::join_0).unwrap();
-
-    // Deduplicate completely-blank rows
-    for y in (1..grid.len_0()).rev() {
-        if grid.0[y - 1..=y].iter().flatten().all(|c| *c == ' ') {
-            grid.0.remove(y);
-        }
-    }
 }
 
 impl<T: ArrayValue> Array<T> {

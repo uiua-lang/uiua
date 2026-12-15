@@ -4,7 +4,6 @@ use std::{
     env::{self, set_current_dir},
     fs::{self, File, OpenOptions},
     io::{BufRead, BufReader, Read, Seek, Write, stderr, stdin, stdout},
-    iter::repeat_n,
     mem::take,
     net::*,
     path::{Path, PathBuf},
@@ -1372,6 +1371,27 @@ impl SysBackend for NativeSys {
     }
 }
 
+fn rainbow(is_light: bool) -> impl Iterator<Item = (u8, u8, u8)> {
+    let (w, b) = if is_light { (0, 35) } else { (255, 200) };
+    let colors = [
+        //            DARK    / LIGHT
+        (b, w, w), // cyan    / red
+        (b, b, w), // indigo  / yellow
+        (w, b, w), // magenta / green
+        (w, b, b), // orange  / teal
+        (w, w, b), // yellow  / navy
+        (b, w, b), // green   / purple
+    ];
+    colors.into_iter().cycle()
+}
+
+fn terminal_is_light() -> bool {
+    #[cfg(feature = "terminal-light")]
+    return terminal_light::luma().is_ok_and(|luma| luma > 0.6);
+    #[cfg(not(feature = "terminal-light"))]
+    return false;
+}
+
 #[allow(clippy::print_stdout)]
 #[doc(hidden)]
 pub fn print_stack(stack: &[Value], color: bool) {
@@ -1402,22 +1422,8 @@ pub fn print_stack(stack: &[Value], color: bool) {
         }
         return;
     }
-    #[cfg(feature = "terminal-light")]
-    let is_light = terminal_light::luma().is_ok_and(|luma| luma > 0.6);
-    #[cfg(not(feature = "terminal-light"))]
-    let is_light = false;
-    for (i, value) in stack.iter().enumerate() {
-        let (w, b) = if is_light { (0, 35) } else { (255, 200) };
-        let (r, g, b) = match (i + 3) % 6 {
-            0 => (w, b, b),
-            1 => (w, w, b),
-            2 => (b, w, b),
-            3 => (b, w, w),
-            4 => (b, b, w),
-            5 => (w, b, w),
-            _ => unreachable!(),
-        };
-        eprintln!("{}", value.show().truecolor(r, g, b));
+    for (value, rgb) in stack.iter().zip(rainbow(terminal_is_light())) {
+        eprintln!("{}", value.show().custom_color(rgb));
     }
 }
 
@@ -1447,83 +1453,78 @@ pub fn print_stack_lines(stack_lines: &[Vec<Value>], color: bool) {
     }
 }
 
-fn format_stack_lines(stack_lines: &[Vec<Value>], color: bool) -> Vec<String> {
-    let mut formatted_lines = Vec::new();
-    let mut i = 0;
-    #[cfg(feature = "terminal-light")]
-    let is_light =
-        color && !stack_lines.is_empty() && terminal_light::luma().is_ok_and(|luma| luma > 0.6);
-    #[cfg(not(feature = "terminal-light"))]
-    let is_light = false;
+fn format_stack_lines(stack_lines: &[Vec<Value>], color: bool) -> impl Iterator<Item = String> {
+    if stack_lines.is_empty() {
+        return Default::default();
+    }
+    let mut batches = Vec::new();
+    let mut color_cycle = rainbow(color && terminal_is_light());
     let max_width = terminal_size().map_or(80, |(w, _)| w);
+    let params = GridFmtParams {
+        label: true,
+        ..Default::default()
+    };
     for line in stack_lines {
-        let mut curr_width = 4;
-        let mut line_grids = Vec::new();
-        let mut curr_line = Vec::new();
-        for val in line.iter().rev() {
-            let grid = val.fmt_grid(GridFmtParams {
-                label: true,
-                ..Default::default()
-            });
-            assert!(grid.is_rectangular());
-            let width = grid.len_1();
-            if curr_width > 4 && curr_width + 2 + width > max_width {
-                line_grids.push(take(&mut curr_line));
-                curr_width = 4 + width;
-            } else {
-                curr_width += 2 + width;
-            }
-            curr_line.push(grid);
-        }
-        if !curr_line.is_empty() {
-            line_grids.push(curr_line);
-        }
-        let grid_line_count = line_grids.len();
-        for (j, mut grids) in line_grids.into_iter().enumerate() {
-            grids.reverse();
-            let max_height = grids.iter().map(|grid| grid.len_0()).max().unwrap_or(0);
-            let widths: Vec<usize> = grids.iter().map(|grid| grid.len_1()).collect();
-            for k in 0..max_height {
-                let mut full_line = String::new();
-                if grid_line_count > 1 {
-                    if j < grid_line_count - 1 && k == max_height / 2 {
-                        full_line.push_str("↱ ")
-                    } else {
-                        full_line.push_str("  ")
-                    }
+        let grids = line.iter().rev().map(|val| val.fmt_grid(params));
+        // Split each caller-provided "stack line" into "groups" that try to fit within the terminal width.
+        // If an individual grid exceeds terminal width (which may happen for single-line grids),
+        // it will get its own group and rely on the terminal for wrapping.
+        let groups = {
+            let mut groups = Vec::new();
+            let mut curr_width = 2;
+            let mut curr_group = Vec::new();
+            for grid in grids {
+                assert!(grid.is_rectangular());
+                let width = grid.len_1() + 2;
+                if curr_width + width > max_width {
+                    groups.push(take(&mut curr_group));
+                    curr_width = 2;
                 }
-                for (l, grid) in grids.iter().enumerate() {
-                    let offset = max_height / 2 - grid.len_0() / 2;
-                    if let Some(line) = k.checked_sub(offset).and_then(|m| grid.row(m)) {
-                        if color {
-                            let (w, b) = if is_light { (0, 35) } else { (255, 200) };
-                            let (r, g, b) = match (i + l + 3) % 6 {
-                                0 => (w, b, b),
-                                1 => (w, w, b),
-                                2 => (b, w, b),
-                                3 => (b, w, w),
-                                4 => (b, b, w),
-                                5 => (w, b, w),
-                                _ => unreachable!(),
-                            };
-                            let line: String = line.iter().copied().collect();
-                            full_line.push_str(&line.truecolor(r, g, b).to_string());
-                        } else {
-                            full_line.extend(line.iter().copied())
-                        }
-                    } else {
-                        full_line.extend(repeat_n(' ', widths[l]));
-                    }
-                    if grid_line_count > 1 && j > 0 && k == max_height / 2 && l == grids.len() - 1 {
-                        full_line.push_str(" ⬏");
-                    } else {
-                        full_line.push_str("  ");
-                    }
-                }
-                formatted_lines.push(full_line);
+                curr_group.push(grid);
+                curr_width += width;
             }
-            i += grids.len();
+            groups.push(curr_group);
+            groups.retain(|g| !g.is_empty());
+            groups
+        };
+
+        let grid_line_count = groups.len();
+        for (group_idx, group) in groups.into_iter().enumerate() {
+            let max_height = group.iter().map(|grid| grid.len_0()).max().unwrap_or(0);
+            let mut batch = vec![String::new(); max_height];
+            let midpoint = max_height / 2;
+            if grid_line_count > 1 {
+                for full_line in &mut batch {
+                    full_line.push_str("  ");
+                }
+                if group_idx + 1 < grid_line_count {
+                    batch[midpoint].replace_range(..1, "↱");
+                }
+            }
+            for (grid, rgb) in group.into_iter().rev().zip(color_cycle.by_ref()) {
+                let offset = midpoint - grid.len_0() / 2;
+                let blank = std::iter::repeat_n(" ", 2 + grid.len_1());
+                for (y, full_line) in batch.iter_mut().enumerate() {
+                    let Some(grid_row) = y.checked_sub(offset).and_then(|m| grid.row(m)) else {
+                        // this grid isn't tall enough to show up at this y-coordinate
+                        full_line.extend(blank.clone());
+                        continue;
+                    };
+                    if color {
+                        let line = String::from_iter(grid_row);
+                        full_line.push_str(&line.custom_color(rgb).to_string());
+                    } else {
+                        full_line.extend(grid_row);
+                    }
+                    full_line.push_str("  ");
+                }
+            }
+            if grid_line_count > 1 && group_idx > 0 {
+                batch[midpoint].pop();
+                batch[midpoint].push('⬏');
+            }
+            batches.push(batch);
         }
     }
-    formatted_lines
+    batches.into_iter().flatten()
 }

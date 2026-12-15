@@ -13,6 +13,7 @@ use std::{
     cell::RefCell,
     collections::HashMap,
     f64::consts::{PI, TAU},
+    fmt::Write,
     iter::repeat_n,
     sync::OnceLock,
 };
@@ -20,8 +21,8 @@ use std::{
 use rand::prelude::*;
 
 use crate::{
-    FunctionId, ImplPrimitive, Node, NumericSubscript, Ops, Primitive, Shape, SigNode, SubSide,
-    SysOp, Uiua, UiuaErrorKind, UiuaResult,
+    FunctionId, ImplPrimitive, Node, Ops, Primitive, Shape, SigNode, SubSide, SysOp, Uiua,
+    UiuaErrorKind, UiuaResult,
     algorithm::{self, loops, reduce, table, zip, *},
     array::Array,
     boxed::Boxed,
@@ -2122,12 +2123,7 @@ pub fn seed_random(seed: u64) {
 
 fn stack_n(env: &mut Uiua, n: usize, inverse: bool) -> UiuaResult {
     env.require_height(n)?;
-    let span = format!(
-        "{}?{} {}",
-        if inverse { "°" } else { "" },
-        NumericSubscript::N(crate::SubscriptNumber::Int(n as i32)),
-        env.span()
-    );
+    let span = format_trace_span(inverse, Primitive::Args, Some(n), env.span());
     let max_line_len = span.chars().count() + 2;
     let stack_height = env.stack_height() - n;
     let item_lines: Vec<Vec<String>> = env.stack()[stack_height..]
@@ -2149,11 +2145,7 @@ fn stack_n(env: &mut Uiua, n: usize, inverse: bool) -> UiuaResult {
 }
 
 fn stack(env: &Uiua, inverse: bool) -> UiuaResult {
-    let span = if inverse {
-        format!("{}{} {}", Primitive::Un, Primitive::Args, env.span())
-    } else {
-        format!("{} {}", Primitive::Args, env.span())
-    };
+    let span = format_trace_span(inverse, Primitive::Args, None, env.span());
     let items = env.stack();
     let max_line_len = span.chars().count() + 2;
     let boundaries = stack_boundaries(env);
@@ -2193,11 +2185,7 @@ fn dump(ops: Ops, env: &mut Uiua, inverse: bool) -> UiuaResult {
             f.sig
         )));
     }
-    let span = if inverse {
-        format!("{}{} {}", Primitive::Un, Primitive::Dump, env.span())
-    } else {
-        format!("{} {}", Primitive::Dump, env.span())
-    };
+    let span = format_trace_span(inverse, Primitive::Dump, None, env.span());
     let unprocessed = env.stack().to_vec();
     let bottom = env.stack_height();
     let mut items = Vec::new();
@@ -2250,6 +2238,23 @@ fn stack_boundaries(env: &Uiua) -> Vec<(usize, &Option<FunctionId>)> {
         boundaries.push((env.stack_height().saturating_sub(height), &frame.id));
     }
     boundaries
+}
+
+fn format_trace_span(
+    inverse: bool,
+    primitive: Primitive,
+    subscript: Option<usize>,
+    span: crate::Span,
+) -> String {
+    let mut buf = String::new();
+    if inverse {
+        write!(buf, "{}", Primitive::Un).unwrap();
+    }
+    write!(buf, "{primitive}").unwrap();
+    if let Some(n) = subscript {
+        buf.push(crate::SUBSCRIPT_DIGITS[n]);
+    }
+    format!("{buf} {span}")
 }
 
 fn format_trace_item_lines(mut lines: Vec<String>, mut max_line_len: usize) -> Vec<String> {

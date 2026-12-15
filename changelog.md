@@ -64,6 +64,7 @@ This version is not yet released. If you are reading this on the website, then t
   - Every new pad will ask for permission to fetch.
 - Add a table of contents to most documentation pages
 - Add undo and redo buttons to editors on mobile. Only visible if necessary.
+- Add an option for colored brackets in the editor
 - Separate [Aliases](https://uiua.org/docs/aliases) page from the [Idioms](https://uiua.org/docs/idioms) page
 - Add [APL387](https://dyalog.github.io/APL387/) font to pad
 - Remove Pixua font from pad

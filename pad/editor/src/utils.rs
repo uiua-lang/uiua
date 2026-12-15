@@ -696,6 +696,14 @@ pub fn gen_code_view(code: &str, hidden: &str) -> AnyView {
                         SpanKind::Strand => "strand-span",
                         SpanKind::Subscript(Some(prim), n) => prim_sig_class(*prim, n.as_ref()),
                         SpanKind::MacroDelim(margs) => modifier_class(*margs),
+                        SpanKind::Bracket(depth) | SpanKind::FuncDelim(.., depth) => {
+                            match *depth % 3 {
+                                0 => "bracket-1",
+                                1 => "bracket-2",
+                                2 => "bracket-3",
+                                _ => unreachable!(),
+                            }
+                        }
                         _ => "",
                     };
                     match kind {
@@ -913,7 +921,7 @@ pub fn gen_code_view(code: &str, hidden: &str) -> AnyView {
                                 .into_any(),
                             )
                         }
-                        SpanKind::FuncDelim(sig, set_inverses) => {
+                        SpanKind::FuncDelim(sig, set_inverses, _) => {
                             let class = format!("code-span {color_class}");
                             let mut title = sig.to_string();
                             if !set_inverses.is_empty() {
@@ -1632,6 +1640,13 @@ pub fn get_font_size() -> String {
 pub fn set_font_size(size: &str) {
     set_local_var("font-size", size);
     update_style();
+}
+
+pub fn get_color_brackets() -> bool {
+    get_local_var("color-brackets", || false)
+}
+pub fn set_color_brackets(rtl: bool) {
+    set_local_var("color-brackets", rtl);
 }
 
 thread_local! {

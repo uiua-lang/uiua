@@ -1311,6 +1311,30 @@ option,
     color: #8888;
 }
 
+@media (prefers-color-scheme: light) {
+    .bracket-1 {
+        color: #055;
+    }
+    .bracket-2 {
+        color: #505;
+    }
+    .bracket-3 {
+        color: #550;
+    }
+}
+
+@media (prefers-color-scheme: dark) {
+    .bracket-1 {
+        color: #bff;
+    }
+    .bracket-2 {
+        color: #fbf;
+    }
+    .bracket-3 {
+        color: #ffb;
+    }
+}
+
 @media (prefers-color-scheme: dark) {
     .string-literal-span {
         color: #20f9fc;
@@ -2009,7 +2033,9 @@ a.clean {
     grid-column: 1;
     grid-row: 1;
     font-size: 1rem;
-    transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+    transition:
+        opacity 0.5s ease,
+        visibility 0s linear 0.5s;
 }
 
 .markdown-toc-links {

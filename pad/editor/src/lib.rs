@@ -1831,6 +1831,7 @@ pub fn Editor<'a>(
     };
     let toggle_autorun = move |_| set_autorun(!get_autorun());
     let toggle_autoplay = move |_| set_autoplay(!get_autoplay());
+    let toggle_color_brackets = move |_| set_color_brackets(!get_color_brackets());
     let toggle_show_experimental = move |_| {
         set_show_experimental(!get_show_experimental());
     };
@@ -2209,6 +2210,16 @@ pub fn Editor<'a>(
                                         "Show values"
                                     </label>
                                 </div>
+                                <div title="Color brackets based on nesting">
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            checked=get_color_brackets
+                                            on:change=toggle_color_brackets
+                                        />
+                                        "Colored brackets"
+                                    </label>
+                                </div>
                             </div>
                             <div class="settings-group">
                                 <h3>"Theme"</h3>
@@ -2306,7 +2317,7 @@ pub fn Editor<'a>(
                                             autocomplete="off"
                                             prop:checked=false
                                         />
-                                        "Fetch Requests"
+                                        "Fetch requests"
                                     </label>
                                 </div>
                                 <div title="Limit how long a program can run">

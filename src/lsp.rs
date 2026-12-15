@@ -45,8 +45,9 @@ pub enum SpanKind {
     Placeholder(Option<usize>),
     PlaceholderN,
     Delimiter,
+    Bracket(usize),
     LexOrder,
-    FuncDelim(Signature, SetInverses),
+    FuncDelim(Signature, SetInverses, usize),
     MacroDelim(usize),
     ImportSrc(ImportSrc),
     Subscript(Option<Primitive>, Option<SubscriptToken>),
@@ -117,7 +118,7 @@ impl Spans {
         let src = InputSrc::Str(0);
         let (items, _) = parse(input, src.clone(), &mut Inputs::default());
         let spanner = Spanner::new(src, input, backend);
-        let spans = spanner.items_spans(&items);
+        let spans = spanner.items_spans(&items, 0);
         let inputs = spanner.asm.inputs;
         let top_level_values = spanner
             .code_meta
@@ -144,7 +145,7 @@ impl Spans {
             errors: Vec::new(),
             diagnostics: Vec::new(),
         };
-        let spans = spanner.items_spans(&items);
+        let spans = spanner.items_spans(&items, 0);
         let inputs = spanner.asm.inputs;
         let top_level_values = spanner
             .code_meta
@@ -313,7 +314,7 @@ impl Spanner {
     fn inputs(&self) -> &Inputs {
         &self.asm.inputs
     }
-    fn items_spans(&self, items: &[Item]) -> Vec<Sp<SpanKind>> {
+    fn items_spans(&self, items: &[Item], depth: usize) -> Vec<Sp<SpanKind>> {
         let mut spans = Vec::new();
         for item in items {
             match item {
@@ -339,12 +340,12 @@ impl Spanner {
                             }));
                         }
                     }
-                    spans.extend(self.items_spans(&m.value.items));
+                    spans.extend(self.items_spans(&m.value.items, depth + 1));
                     if let Some(close_span) = &m.value.close_span {
                         spans.push(close_span.clone().sp(SpanKind::Delimiter));
                     }
                 }
-                Item::Words(line) => spans.extend(self.words_spans(line)),
+                Item::Words(line) => spans.extend(self.words_spans(line, depth)),
                 Item::Binding(binding) => {
                     let binding_docs = self
                         .binding_docs(&binding.name.span)
@@ -357,7 +358,7 @@ impl Spanner {
                     if let Some(sig) = &binding.signature {
                         spans.push(sig.span.clone().sp(SpanKind::Signature));
                     }
-                    spans.extend(self.words_spans(&binding.words));
+                    spans.extend(self.words_spans(&binding.words, depth));
                 }
                 Item::Data(defs) => {
                     for data in defs {
@@ -377,7 +378,7 @@ impl Spanner {
                             }
                         }
                         if let Some(fields) = &data.fields {
-                            spans.push(fields.open_span.clone().sp(SpanKind::Delimiter));
+                            spans.push(fields.open_span.clone().sp(SpanKind::Bracket(depth)));
                             let mut prev: Option<CodeSpan> = None;
                             for field in &fields.fields {
                                 if let Some(prev) = prev {
@@ -400,23 +401,23 @@ impl Spanner {
                                 }));
                                 if let Some(validator) = &field.validator {
                                     spans.push(validator.open_span.clone().sp(SpanKind::Delimiter));
-                                    spans.extend(self.words_spans(&validator.words));
+                                    spans.extend(self.words_spans(&validator.words, depth + 1));
                                     if let Some(close_span) = &validator.close_span {
                                         spans.push(close_span.clone().sp(SpanKind::Delimiter));
                                     }
                                 }
                                 if let Some(init) = &field.init {
                                     spans.push(init.arrow_span.clone().sp(SpanKind::Delimiter));
-                                    spans.extend(self.words_spans(&init.words));
+                                    spans.extend(self.words_spans(&init.words, depth + 1));
                                 }
                                 prev = Some(field.span());
                             }
                             if let Some(span) = &fields.close_span {
-                                spans.push(span.clone().sp(SpanKind::Delimiter));
+                                spans.push(span.clone().sp(SpanKind::Bracket(depth)));
                             }
                         }
                         if let Some(words) = &data.func {
-                            spans.extend(self.words_spans(words));
+                            spans.extend(self.words_spans(words, depth));
                         }
                     }
                 }
@@ -601,7 +602,7 @@ impl Spanner {
         }
     }
 
-    fn words_spans(&self, words: &[Sp<Word>]) -> Vec<Sp<SpanKind>> {
+    fn words_spans(&self, words: &[Sp<Word>], depth: usize) -> Vec<Sp<SpanKind>> {
         let mut spans = Vec::new();
         'words: for word in words {
             match &word.value {
@@ -647,37 +648,35 @@ impl Spanner {
                                 .sp(SpanKind::Strand),
                             );
                         }
-                        spans.extend(self.words_spans(slice::from_ref(word)));
+                        spans.extend(self.words_spans(slice::from_ref(word), depth));
                     }
                 }
                 Word::Array(arr) => {
                     if let Some(down_span) = &arr.down_span {
                         spans.push(down_span.clone().sp(SpanKind::LexOrder));
                     }
-                    spans.push(word.span.just_start(self.inputs()).sp(SpanKind::Delimiter));
-                    spans.extend(self.items_spans(&arr.lines));
+                    spans.push((word.span.just_start(self.inputs())).sp(SpanKind::Bracket(depth)));
+                    spans.extend(self.items_spans(&arr.lines, depth + 1));
                     if arr.closed {
                         let end = word.span.just_end(self.inputs());
                         if end.as_str(self.inputs(), |s| s == "]")
                             || end.as_str(self.inputs(), |s| s == "}")
                         {
-                            spans.push(end.sp(SpanKind::Delimiter));
+                            spans.push(end.sp(SpanKind::Bracket(depth)));
                         }
                     }
                 }
-                Word::Func(func) => spans.extend(self.func_spans(func, &word.span)),
+                Word::Func(func) => spans.extend(self.func_spans(func, &word.span, depth)),
                 Word::Pack(pack) => {
                     if let Some(down_span) = &pack.down_span {
                         spans.push(down_span.clone().sp(SpanKind::LexOrder));
                     }
-                    let mut kind = if let Some(inline) = pack
-                        .branches
-                        .first()
+                    let mut kind = if let Some(inline) = (pack.branches.first())
                         .and_then(|br| self.code_meta.function_sigs.get(&br.span))
                     {
-                        SpanKind::FuncDelim(inline.sig, inline.set_inverses)
+                        SpanKind::FuncDelim(inline.sig, inline.set_inverses, depth)
                     } else {
-                        SpanKind::Delimiter
+                        SpanKind::Bracket(depth)
                     };
                     spans.push(word.span.just_start(self.inputs()).sp(kind.clone()));
                     for (i, branch) in pack.branches.iter().enumerate() {
@@ -690,16 +689,16 @@ impl Spanner {
                                 ..
                             }) = self.code_meta.function_sigs.get(&branch.span)
                             {
-                                SpanKind::FuncDelim(*sig, *set_inverses)
+                                SpanKind::FuncDelim(*sig, *set_inverses, depth)
                             } else {
-                                SpanKind::Delimiter
+                                SpanKind::Bracket(depth)
                             };
                             spans.push(start_span.sp(kind.clone()));
                         }
                         if let Some(sig) = &branch.value.signature {
                             spans.push(sig.span.clone().sp(SpanKind::Signature));
                         }
-                        spans.extend(self.items_spans(&branch.value.lines));
+                        spans.extend(self.items_spans(&branch.value.lines, depth + 1));
                     }
                     if pack.closed {
                         let end = word.span.just_end(self.inputs());
@@ -734,7 +733,7 @@ impl Spanner {
                         }
                         Modifier::Ref(r) => spans.extend(self.ref_spans(r)),
                         Modifier::Macro(mac) => {
-                            spans.extend(self.func_spans(&mac.func.value, &mac.func.span));
+                            spans.extend(self.func_spans(&mac.func.value, &mac.func.span, depth));
                             let mac_delim_kind =
                                 SpanKind::MacroDelim(ident_modifier_args(&mac.ident.value));
                             if let Some(span) = &mac.caret_span {
@@ -744,7 +743,7 @@ impl Spanner {
                             spans.push(ident_span);
                         }
                     }
-                    spans.extend(self.words_spans(&m.operands));
+                    spans.extend(self.words_spans(&m.operands, depth));
                 }
                 Word::Spaces | Word::BreakLine | Word::FlipLine => {
                     spans.push(word.span.clone().sp(SpanKind::Whitespace))
@@ -785,7 +784,11 @@ impl Spanner {
                                     );
                                 }
                                 Modifier::Macro(mac) => {
-                                    spans.extend(self.func_spans(&mac.func.value, &mac.func.span));
+                                    spans.extend(self.func_spans(
+                                        &mac.func.value,
+                                        &mac.func.span,
+                                        depth,
+                                    ));
                                     let mac_delim_kind =
                                         SpanKind::MacroDelim(ident_modifier_args(&mac.ident.value));
                                     if let Some(span) = &mac.caret_span {
@@ -798,7 +801,7 @@ impl Spanner {
                                     );
                                 }
                             }
-                            spans.extend(self.words_spans(&m.operands));
+                            spans.extend(self.words_spans(&m.operands, depth));
                         }
                         Word::Primitive(p) => {
                             spans.push(
@@ -808,13 +811,13 @@ impl Spanner {
                                 .push(sub.script.span.clone().sp(SpanKind::Subscript(Some(*p), n)));
                         }
                         _ => {
-                            spans.extend(self.words_spans(slice::from_ref(&sub.word)));
+                            spans.extend(self.words_spans(slice::from_ref(&sub.word), depth));
                             spans.push(sub.script.span.clone().sp(SpanKind::Subscript(None, n)));
                         }
                     }
                 }
                 Word::InlineMacro(mac) => {
-                    spans.extend(self.func_spans(&mac.func.value, &mac.func.span));
+                    spans.extend(self.func_spans(&mac.func.value, &mac.func.span, depth));
                     let mac_delim_kind =
                         SpanKind::MacroDelim(ident_modifier_args(&mac.ident.value));
                     if let Some(span) = &mac.caret_span {
@@ -856,10 +859,10 @@ impl Spanner {
         }
         spans
     }
-    fn func_spans(&self, func: &Func, span: &CodeSpan) -> Vec<Sp<SpanKind>> {
+    fn func_spans(&self, func: &Func, span: &CodeSpan, depth: usize) -> Vec<Sp<SpanKind>> {
         let mut spans = Vec::new();
         let kind = if let Some(inline) = self.code_meta.function_sigs.get(span) {
-            SpanKind::FuncDelim(inline.sig, inline.set_inverses)
+            SpanKind::FuncDelim(inline.sig, inline.set_inverses, depth)
         } else if let Some(margs) = self.code_meta.inline_macros.get(span) {
             SpanKind::MacroDelim(*margs)
         } else {
@@ -869,7 +872,7 @@ impl Spanner {
         if let Some(sig) = &func.signature {
             spans.push(sig.span.clone().sp(SpanKind::Signature));
         }
-        spans.extend(self.items_spans(&func.lines));
+        spans.extend(self.items_spans(&func.lines, depth + 1));
         if func.closed {
             let end = span.just_end(self.inputs());
             if end.as_str(self.inputs(), |s| s == ")") || end.as_str(self.inputs(), |s| s == "}") {
@@ -931,7 +934,7 @@ mod server {
             let src = InputSrc::File(path.into());
             let (items, _) = parse(&input, src.clone(), &mut Inputs::default());
             let spanner = Spanner::new(src, &input, NativeSys);
-            let spans = spanner.items_spans(&items);
+            let spans = spanner.items_spans(&items, 0);
             Self {
                 input,
                 spans,
@@ -1516,7 +1519,13 @@ mod server {
             };
             match format_str(&doc.input, &FormatConfig::find().unwrap_or_default()) {
                 Ok(formatted) => {
-                    let range = Range::new(Position::new(0, 0), Position::new(u32::MAX, u32::MAX));
+                    let mut lines = doc.input.split('\n');
+                    let last_line = lines.next_back().unwrap();
+                    let end = Position::new(
+                        lines.count() as u32,
+                        last_line.encode_utf16().count() as u32,
+                    );
+                    let range = Range::new(Position::new(0, 0), end);
                     Ok(Some(vec![TextEdit {
                         range,
                         new_text: formatted.output,

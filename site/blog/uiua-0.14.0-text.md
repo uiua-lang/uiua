@@ -96,7 +96,7 @@ The [`tuples ⧅`](https://uiua.org/docs/tuples) modifier has been stabilized.
 
 [`obverse ⌅`](https://uiua.org/docs/obverse) with a single function now just nullifies the inverse rather than making a function its own inverse. This makes a lot of common [`under ⍜`](https://uiua.org/docs/under) patterns much simpler.
 
-For example, lets say you have a function that splits a string into lines and words.
+For example, let's say you have a function that splits a string into lines and words.
 
 ```uiua
 F ← ⍚⊜□⊸≠@  ⊜□⊸≠@\n

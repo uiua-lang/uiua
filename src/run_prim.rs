@@ -27,7 +27,7 @@ use crate::{
     array::Array,
     boxed::Boxed,
     context::FillFrame,
-    grid_fmt::GridFmt,
+    grid_fmt::{Grid, GridFmt, GridFmtParams},
     media, run_sys_op, run_sys_op_mod,
     types::{Type, validate},
     value::*,
@@ -2122,58 +2122,25 @@ pub fn seed_random(seed: u64) {
 }
 
 fn stack_n(env: &mut Uiua, n: usize, inverse: bool) -> UiuaResult {
-    env.require_height(n)?;
-    let span = format_trace_span(inverse, Primitive::Args, Some(n), env.span());
-    let max_line_len = span.chars().count() + 2;
-    let stack_height = env.stack_height() - n;
-    let item_lines: Vec<Vec<String>> = env.stack()[stack_height..]
-        .iter()
-        .map(Value::show)
-        .map(|s| s.lines().map(Into::into).collect::<Vec<String>>())
-        .map(|lines| format_trace_item_lines(lines, max_line_len))
-        .collect();
-    env.rt.backend.print_str_trace(&format!("┌╴{span}\n"));
-    for line in item_lines.iter().flatten() {
-        env.rt.backend.print_str_trace(line);
-    }
-    env.rt.backend.print_str_trace("└");
-    for _ in 0..max_line_len - 1 {
-        env.rt.backend.print_str_trace("╴");
-    }
-    env.rt.backend.print_str_trace("\n");
-    Ok(())
+    print_stack_trace(
+        env,
+        env.top_n(n)?,
+        vec![],
+        inverse,
+        Primitive::Args,
+        Some(n),
+    )
 }
 
 fn stack(env: &Uiua, inverse: bool) -> UiuaResult {
-    let span = format_trace_span(inverse, Primitive::Args, None, env.span());
-    let items = env.stack();
-    let max_line_len = span.chars().count() + 2;
-    let boundaries = stack_boundaries(env);
-    let item_lines: Vec<Vec<String>> = items
-        .iter()
-        .map(Value::show)
-        .map(|s| s.lines().map(Into::into).collect::<Vec<String>>())
-        .map(|lines| format_trace_item_lines(lines, max_line_len))
-        .enumerate()
-        .flat_map(|(i, lines)| {
-            if let Some((_, id)) = boundaries.iter().rfind(|(height, _)| i == *height) {
-                let id = id.as_ref().map_or_else(String::new, ToString::to_string);
-                vec![vec![format!("│╴╴╴{id}╶╶╶\n")], lines]
-            } else {
-                vec![lines]
-            }
-        })
-        .collect();
-    env.rt.backend.print_str_trace(&format!("┌╴{span}\n"));
-    for line in item_lines.iter().flatten() {
-        env.rt.backend.print_str_trace(line);
-    }
-    env.rt.backend.print_str_trace("└");
-    for _ in 0..max_line_len - 1 {
-        env.rt.backend.print_str_trace("╴");
-    }
-    env.rt.backend.print_str_trace("\n");
-    Ok(())
+    print_stack_trace(
+        env,
+        env.stack(),
+        stack_boundaries(env),
+        inverse,
+        Primitive::Args,
+        None,
+    )
 }
 
 fn dump(ops: Ops, env: &mut Uiua, inverse: bool) -> UiuaResult {
@@ -2185,7 +2152,6 @@ fn dump(ops: Ops, env: &mut Uiua, inverse: bool) -> UiuaResult {
             f.sig
         )));
     }
-    let span = format_trace_span(inverse, Primitive::Dump, None, env.span());
     let unprocessed = env.stack().to_vec();
     let bottom = env.stack_height();
     let mut items = Vec::new();
@@ -2197,37 +2163,72 @@ fn dump(ops: Ops, env: &mut Uiua, inverse: bool) -> UiuaResult {
         }
     }
     env.rt.stack.drain(bottom..);
-    let max_line_len = span.chars().count() + 2;
-    let boundaries = stack_boundaries(env);
-    let item_lines: Vec<Vec<String>> = items
-        .iter()
-        .map(Value::show)
-        .map(|s| s.lines().map(Into::into).collect::<Vec<String>>())
-        .map(|lines| format_trace_item_lines(lines, max_line_len))
-        .enumerate()
-        .flat_map(|(i, lines)| {
-            if let Some((_, id)) = boundaries.iter().find(|(height, _)| i == *height) {
-                let id = id.as_ref().map_or_else(String::new, ToString::to_string);
-                vec![vec![format!("│╴╴╴{id}╶╶╶\n")], lines]
-            } else {
-                vec![lines]
+
+    print_stack_trace(
+        env,
+        &items,
+        stack_boundaries(env),
+        inverse,
+        Primitive::Dump,
+        None,
+    )
+}
+
+fn print_stack_trace(
+    env: &Uiua,
+    values: &[Value],
+    frames: Vec<(usize, Option<&FunctionId>)>,
+    inverse: bool,
+    primitive: Primitive,
+    subscript: Option<usize>,
+) -> UiuaResult {
+    let header = format_trace_span(inverse, primitive, subscript, env.span());
+    env.rt.backend.print_str_trace(&format!("┌╴{header}\n"));
+    let params = GridFmtParams::default().with_label(true);
+
+    let mut max_line_len = header.chars().count() + 2;
+
+    for (i, item) in values.iter().enumerate() {
+        let mut boundary_label: Option<Option<&FunctionId>> = None;
+        for &(_, id) in frames.iter().filter(|&&(height, _)| height == i) {
+            boundary_label = Some(id);
+            // Prefer to display the first named call frame, if present
+            // Otherwise, we will display a divider with no name
+            if matches!(boundary_label, Some(Some(_))) {
+                break;
             }
-        })
-        .collect();
-    env.rt.backend.print_str_trace(&format!("┌╴{span}\n"));
-    for line in item_lines.iter().flatten() {
-        env.rt.backend.print_str_trace(line);
+        }
+        if let Some(label) = boundary_label {
+            let line = match label {
+                Some(id) => format!("│╴╴╴{id}╶╶╶\n"),
+                None => "│╴╴╴╶╶╶\n".into(),
+            };
+            max_line_len = max_line_len.max(line.trim().chars().count());
+            env.rt.backend.print_str_trace(&line);
+        }
+
+        let mut grid = item.fmt_grid(params);
+        // TODO: wrap grid to fit terminal width (even if it's currently only 1 line!)
+
+        let mut stick = Grid(vec![vec!['│', ' ']; grid.len_0()]);
+        stick.0[0] = vec!['├', '╴'];
+        stick.0.rotate_right(1);
+
+        grid = stick.join_1(grid);
+        max_line_len = max_line_len.max(grid.len_1());
+        let s = grid.flatten_to_string() + "\n";
+        env.rt.backend.print_str_trace(&s);
     }
     env.rt.backend.print_str_trace("└");
-    for _ in 0..max_line_len - 1 {
+    for _ in 1..max_line_len {
         env.rt.backend.print_str_trace("╴");
     }
-    env.rt.backend.print_str_trace("\n");
+
     Ok(())
 }
 
-fn stack_boundaries(env: &Uiua) -> Vec<(usize, &Option<FunctionId>)> {
-    let mut boundaries: Vec<(usize, &Option<FunctionId>)> = Vec::new();
+fn stack_boundaries(env: &Uiua) -> Vec<(usize, Option<&FunctionId>)> {
+    let mut boundaries: Vec<(usize, Option<&FunctionId>)> = Vec::new();
     let mut height = 0;
     for frame in env.call_frames().rev() {
         let delta = env.stack_height() as isize - frame.start_height as isize;
@@ -2235,7 +2236,7 @@ fn stack_boundaries(env: &Uiua) -> Vec<(usize, &Option<FunctionId>)> {
         if matches!(frame.id, Some(FunctionId::Main)) {
             break;
         }
-        boundaries.push((env.stack_height().saturating_sub(height), &frame.id));
+        boundaries.push((env.stack_height().saturating_sub(height), frame.id.as_ref()));
     }
     boundaries
 }
@@ -2255,21 +2256,6 @@ fn format_trace_span(
         buf.push(crate::SUBSCRIPT_DIGITS[n]);
     }
     format!("{buf} {span}")
-}
-
-fn format_trace_item_lines(mut lines: Vec<String>, mut max_line_len: usize) -> Vec<String> {
-    let lines_len = lines.len();
-    for (j, line) in lines.iter_mut().enumerate() {
-        let stick = if lines_len == 1 || j == 1 {
-            "├╴"
-        } else {
-            "│ "
-        };
-        line.insert_str(0, stick);
-        max_line_len = max_line_len.max(line.chars().count());
-        line.push('\n');
-    }
-    lines
 }
 
 /// Documentation for a primitive

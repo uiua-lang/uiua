@@ -380,7 +380,11 @@ impl SysBackend for NativeSys {
             return crate::window::Request::Show(crate::media::SmartOutput::Normal(value.show()))
                 .send();
         }
-        self.print_str_stdout(&format!("{}\n", value.show()))
+        let mut grid = value.fmt_grid(GridFmtParams::default().with_label(true));
+        let max_width = self.term_size().map_or(80, |(w, _)| w);
+        fit_to_terminal(&mut grid, &value.shape, max_width);
+        self.print_str_stdout(&grid.flatten_to_string())?;
+        self.print_str_stdout("\n")
     }
     fn scan_line_stdin(&self) -> Result<Option<String>, String> {
         if !self.output_enabled() {

@@ -696,7 +696,9 @@ pub fn gen_code_view(code: &str, hidden: &str) -> AnyView {
                         SpanKind::Strand => "strand-span",
                         SpanKind::Subscript(Some(prim), n) => prim_sig_class(*prim, n.as_ref()),
                         SpanKind::MacroDelim(margs) => modifier_class(*margs),
-                        SpanKind::Bracket(depth) | SpanKind::FuncDelim(.., depth) => {
+                        SpanKind::Bracket(depth) | SpanKind::FuncDelim(.., depth)
+                            if get_color_brackets() =>
+                        {
                             match *depth % 3 {
                                 0 => "bracket-1",
                                 1 => "bracket-2",

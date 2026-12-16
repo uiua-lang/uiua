@@ -348,7 +348,7 @@ pub fn MainPage() -> impl IntoView {
                 <div>
                     <Hd id="saying less">"Saying Less"</Hd>
                     <p>{lang}" combines the array-oriented programming paradigm with a fully tacit execution model. Combining these already terse systems results in code with a very high information density and little syntactic noise."</p>
-                    <Editor example="⍥₉◡+ 1 0"/>
+                    <Editor example="˙⍥₉◡+1"/>
                     <p>"If this code seems weird and unreadable, that's okay! It's important to remember that "<a href="https://vector-of-bool.github.io/2018/10/31/become-perl.html">"foreign ≠ confusing"</a>"."</p>
                 </div>
                 <div>

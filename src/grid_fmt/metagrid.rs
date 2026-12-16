@@ -217,6 +217,66 @@ impl Grid<char> {
             row.rotate_right(pre_pad);
         }
     }
+
+    pub fn fit_to_terminal(&mut self, array_shape: &[usize], max_width: usize) {
+        let desired_width = self.len_1();
+        if desired_width <= max_width {
+            return; // We have enough space
+        }
+
+        if array_shape.len() == 1 && array_shape[0] > 1 {
+            self.wrap_as_tall_line(max_width);
+        } else {
+            let diff = desired_width - max_width;
+            // The value is a grid, so there isn't really a better option than just truncating
+            for row in self.rows_mut() {
+                row.truncate(max_width);
+                let last = row.last_mut().unwrap();
+                if diff > 1 || !last.is_whitespace() {
+                    *last = '…';
+                }
+            }
+        }
+    }
+
+    pub fn wrap_as_tall_line(&mut self, max_width: usize) {
+        let height = self.len_0();
+        let mut lines = vec![std::mem::take(self)];
+
+        let mut ellipsis = Grid::from_scalar_shape('…', (height, 1));
+        // This code mostly expects to be dealing with a multiline list,
+        // so the top and bottom rows are going to be almost entirely blank
+        ellipsis.0.first_mut().unwrap()[0] = ' ';
+        ellipsis.0.last_mut().unwrap()[0] = ' ';
+
+        while lines.last().unwrap().len_1() > max_width {
+            let old_line = lines.last_mut().unwrap();
+            let mut new_line = Grid::new();
+            for row in old_line.rows_mut() {
+                new_line.push(row.split_off(max_width - 1));
+            }
+            old_line.append_1(ellipsis.clone());
+            lines.push(ellipsis.clone().join_1(new_line));
+        }
+        for line in &mut lines {
+            let rows = &mut line.0;
+            let bottom = rows.pop();
+            let f = |c: &char| "… │║".contains(*c);
+            while rows.last().is_some_and(|row| row.iter().all(f)) {
+                rows.pop();
+            }
+            rows.extend(bottom);
+        }
+        lines.last_mut().unwrap().align_left(max_width);
+        *self = lines.into_iter().reduce(Grid::join_0).unwrap();
+
+        // Deduplicate completely-blank rows
+        for y in (1..self.len_0()).rev() {
+            if self.0[y - 1..=y].iter().flatten().all(|c| *c == ' ') {
+                self.0.remove(y);
+            }
+        }
+    }
 }
 
 fn all_same<T: PartialEq>(mut iter: impl Iterator<Item = T>) -> bool {

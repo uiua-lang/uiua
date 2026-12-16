@@ -2188,6 +2188,12 @@ fn print_stack_trace(
 
     let mut max_line_len = header.chars().count() + 2;
 
+    let max_grid_width = env
+        .backend()
+        .term_size()
+        .ok()
+        .map(|(w, _)| w.saturating_sub(2).max(4));
+
     for (i, item) in values.iter().enumerate() {
         let mut boundary_label: Option<Option<&FunctionId>> = None;
         for &(_, id) in frames.iter().filter(|&&(height, _)| height == i) {
@@ -2208,7 +2214,9 @@ fn print_stack_trace(
         }
 
         let mut grid = item.fmt_grid(params);
-        // TODO: wrap grid to fit terminal width (even if it's currently only 1 line!)
+        if let Some(w) = max_grid_width {
+            grid.fit_to_terminal(&item.shape, w);
+        }
 
         let mut stick = Grid(vec![vec!['│', ' ']; grid.len_0()]);
         stick.0[0] = vec!['├', '╴'];

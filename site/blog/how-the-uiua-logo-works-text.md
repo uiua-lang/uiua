@@ -203,7 +203,7 @@ L ← ⍜°⍉(⊂⊃u A) ˙⊞⊟ -⊸¬ ÷⟜⇡
 L 128
 ```
 
-Next, we can parameterize the parabola offsets. It would be convenient to be able to bundle them together, so lets tweak the `U` function a bit first to work on an array of two numbers rather than 2 separate scalars.
+Next, we can parameterize the parabola offsets. It would be convenient to be able to bundle them together, so let's tweak the `U` function a bit first to work on an array of two numbers rather than 2 separate scalars.
 
 ```uiua
 U ← /=⊞<0.2_0.7 /+ ×⟜ⁿ1_2
@@ -225,7 +225,7 @@ L ← ⍉ ⊂⊃⋅u A ⊙(°⍉ ˙⊞⊟ -⊸¬ ÷⟜⇡)
 L 0.2_0.7 128
 ```
 
-We could go crazy and parameterize everything, but for now, lets just also parameterize the rim radius. We'll turn the `u` function into a dyadic function that takes the radius, and again add [`dip ⊙`](https://uiua.org/docs/dip)s and [`gap ⋅`](https://uiua.org/docs/gap)s accordingly.
+We could go crazy and parameterize everything, but for now, let's just also parameterize the rim radius. We'll turn the `u` function into a dyadic function that takes the radius, and again add [`dip ⊙`](https://uiua.org/docs/dip)s and [`gap ⋅`](https://uiua.org/docs/gap)s accordingly.
 
 Note here that the [`fork ⊃`](https://uiua.org/docs/fork) in the `L` function can actually become sided [`bracket ⊓`](https://uiua.org/docs/bracket).
 

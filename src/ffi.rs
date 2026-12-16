@@ -158,7 +158,7 @@ impl FromStr for FfiType {
                     }
                     ';' if depth == 0 => {
                         fields.push(field.parse::<FfiType>()?);
-                        field = String::new();
+                        field.clear();
                     }
                     _ => {}
                 }

@@ -1996,10 +1996,7 @@ fn parse_format_fragments(s: &str) -> Vec<String> {
     let mut curr = String::new();
     for c in s.chars() {
         match c {
-            '_' => {
-                frags.push(curr);
-                curr = String::new();
-            }
+            '_' => frags.push(core::mem::take(&mut curr)),
             char::MAX => curr.push('_'),
             c => curr.push(c),
         }

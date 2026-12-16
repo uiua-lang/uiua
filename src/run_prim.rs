@@ -2479,7 +2479,6 @@ pub(crate) fn parse_doc_line_fragments(mut line: &str) -> Vec<PrimDocFragment> {
     let mut curr = String::new();
     let mut kind = FragKind::Text;
     let mut chars = line.chars();
-    // let mut chars = line.char_indices().peekable();
     /// Emit a fragment containing the current buffer and transition to a new state.
     macro_rules! emit {
         ($variant:ident, $new_state:ident) => {

@@ -818,6 +818,7 @@ impl Compiler {
         let binding_count_before = self.asm.bindings.len();
         let root_len_before = self.asm.root.len();
         let error_count_before = self.errors.len();
+        let test_count_before = self.asm.test_assert_count;
         let mut line_node = self.line(line)?;
 
         if matches!(self.scope.kind, ScopeKind::File(_)) {
@@ -857,8 +858,12 @@ impl Compiler {
                 if !self.in_try
                     && self.current_bindings.is_empty()
                     && self.mode != RunMode::Normal
-                    && mode == ItemCompMode::TopLevel
-                    && !(self.scopes()).any(|sc| sc.kind == ScopeKind::File(FileScopeKind::Git))
+                    && !self.scopes().any(|sc| {
+                        matches!(
+                            sc.kind,
+                            ScopeKind::Function | ScopeKind::File(FileScopeKind::Git)
+                        )
+                    })
                 {
                     test_assert = line_node.last_mut_recursive_replace(
                         &self.asm,
@@ -873,6 +878,7 @@ impl Compiler {
                         self.asm.test_assert_count += 1;
                     }
                 }
+                test_assert |= self.asm.test_assert_count > test_count_before;
                 if self.mode == RunMode::Test && !(can_run || must_run || test_assert) {
                     return Ok(());
                 }

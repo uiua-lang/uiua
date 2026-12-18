@@ -420,6 +420,14 @@ $   1500 □: ranks 1-3, shapes [1]-[30], types ℕ ℝ 𝔹
 $                                                   ┘
 ⍤Snapshot′!(▽500 {¤π ⇡30 ⇡2_2})
 
+# Summarized boxes don't count their full contents towards their parent's summary heuristic
+$ ┌─                          
+$   ∙1│╭─         │100×100 ℕ  
+$     │  2 3 4 5  │  all 6    
+$     │          ╯│           
+$                            ┘
+⍤Snapshot′!({1 [2 3 4 5] ↯100_100 6})
+
 # Summary wildcard resilience
 
 ⍤Snapshot′!(⊂ W ⇡ 9000) $ [9001 ℝ: 0-8999 μ4499.5 (1 nan)]

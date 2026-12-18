@@ -576,9 +576,16 @@ impl Summarize for crate::Boxed {
             if n > limit {
                 break;
             }
-            let elem_len = val_as_arr!(&elem.0, |arr| Summarize::total_element_count(
-                &arr.data, limit
-            ));
+            let elem_len = if elem.0.requires_summary() {
+                // 1 for the box + 1 for its summarized contents, I guess?
+                // Subject to change if anyone finds a pathological example of this working poorly
+                1
+            } else {
+                // This box isn't summarized, so recurse into it
+                val_as_arr!(&elem.0, |arr| Summarize::total_element_count(
+                    &arr.data, limit
+                ))
+            };
             n = n.saturating_add(elem_len);
         }
         n

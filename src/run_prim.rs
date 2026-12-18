@@ -2457,7 +2457,7 @@ pub(crate) fn parse_doc_line_fragments(mut line: &str) -> Vec<PrimDocFragment> {
         }
     }
     let mut frags = Vec::new();
-    #[derive(PartialEq, Eq)]
+    #[derive(PartialEq, Eq, Copy, Clone)]
     enum FragKind {
         Text,
         Code,
@@ -2478,78 +2478,50 @@ pub(crate) fn parse_doc_line_fragments(mut line: &str) -> Vec<PrimDocFragment> {
     }
     let mut curr = String::new();
     let mut kind = FragKind::Text;
-    let mut chars = line.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        match c {
-            '\\' if chars.peek().map(|i| i.1) == Some('`') => {
+    let mut chars = line.chars();
+    /// Emit a fragment containing the current buffer and transition to a new state.
+    macro_rules! emit {
+        ($variant:ident, $new_state:ident) => {
+            emit!($variant (std::mem::take(&mut curr)), $new_state)
+        };
+        ($variant:ident $body:tt, $new_state:ident) => {{
+            frags.push(PrimDocFragment::$variant $body);
+            kind = FragKind::$new_state;
+        }};
+    }
+    while let Some(c) = chars.next() {
+        let tail = chars.as_str();
+        let peek = tail.chars().next();
+        match (c, kind) {
+            ('\\', _) if peek == Some('`') => {
                 curr.push('`');
                 chars.next();
             }
-            '`' if kind == FragKind::Code => {
-                if let Some(prim) = Primitive::from_name(&curr) {
-                    frags.push(PrimDocFragment::Primitive { prim, named: false });
-                } else {
-                    frags.push(PrimDocFragment::Code(curr));
-                }
-                curr = String::new();
-                kind = FragKind::Text;
-            }
-            '`' if kind == FragKind::Text => {
-                frags.push(PrimDocFragment::Text(curr));
-                curr = String::new();
-                kind = FragKind::Code;
-            }
-            '*' if kind == FragKind::Emphasis && curr.is_empty() => {
-                kind = FragKind::Strong;
-            }
-            '*' if kind == FragKind::Emphasis => {
-                frags.push(PrimDocFragment::Emphasis(curr));
-                curr = String::new();
-                kind = FragKind::Text;
-            }
-            '*' if kind == FragKind::Strong && chars.peek().map(|i| i.1) == Some('*') => {
+            ('`', FragKind::Text) => emit!(Text, Code),
+            ('`', FragKind::Code) => match Primitive::from_name(&curr) {
+                Some(prim) => emit!(Primitive { prim, named: false }, Text),
+                None => emit!(Code, Text),
+            },
+            ('*', FragKind::Text) if tail.contains('*') => emit!(Text, Emphasis),
+            ('*', FragKind::Emphasis) if curr.is_empty() => kind = FragKind::Strong,
+            ('*', FragKind::Emphasis) => emit!(Emphasis, Text),
+            ('*', FragKind::Strong) if peek == Some('*') => {
                 chars.next();
-                frags.push(PrimDocFragment::Strong(curr));
-                curr = String::new();
-                kind = FragKind::Text;
+                emit!(Strong, Text);
             }
-            '*' if kind == FragKind::Text && line[i + 1..].contains('*') => {
-                frags.push(PrimDocFragment::Text(curr));
-                curr = String::new();
-                kind = FragKind::Emphasis;
-            }
-            '[' if kind == FragKind::Text => {
-                frags.push(PrimDocFragment::Text(curr));
-                curr = String::new();
-                kind = FragKind::Primitive;
-            }
-            ']' if kind == FragKind::Primitive && chars.peek().map(|i| i.1) == Some('(') => {
+            ('[', FragKind::Text) => emit!(Text, Primitive),
+            (']', FragKind::Primitive) if peek == Some('(') => {
                 chars.next();
-                let mut url = String::new();
-                for (_, c) in chars.by_ref() {
-                    if c == ')' {
-                        break;
-                    }
-                    url.push(c);
-                }
-                frags.push(PrimDocFragment::Link { text: curr, url });
-                curr = String::new();
-                kind = FragKind::Text;
+                let text = std::mem::take(&mut curr);
+                let url = chars.by_ref().take_while(|&c| c != ')').collect();
+                emit!(Link { text, url }, Text);
             }
-            ']' if kind == FragKind::Primitive => {
-                if let Some(prim) = Primitive::from_name(&curr) {
-                    frags.push(PrimDocFragment::Primitive { prim, named: true });
-                } else {
-                    frags.push(PrimDocFragment::Text(curr));
-                }
-                curr = String::new();
-                kind = FragKind::Text;
-            }
-            ']' if kind == FragKind::Text => {
-                frags.push(PrimDocFragment::Text(curr));
-                curr = String::new();
-            }
-            c => curr.push(c),
+            (']', FragKind::Primitive) => match Primitive::from_name(&curr) {
+                Some(prim) => emit!(Primitive { prim, named: true }, Text),
+                None => emit!(Text, Text),
+            },
+            (']', FragKind::Text) => emit!(Text, Text),
+            _ => curr.push(c),
         }
     }
     curr.insert_str(0, kind.open());

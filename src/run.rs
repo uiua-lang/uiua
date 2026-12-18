@@ -1333,13 +1333,11 @@ impl Uiua {
         let height = self.require_height(n)?;
         Ok(&mut self.rt.stack[height..])
     }
+    pub(crate) fn fill_exists(&self) -> bool {
+        !(self.rt.fill_boundary_stack.last()).is_some_and(|&(i, _)| i >= self.rt.fill_stack.len())
+    }
     pub(crate) fn fill_frame(&self) -> Option<&FillFrame> {
-        if (self.rt.fill_boundary_stack.last()).is_some_and(|&(i, _)| i >= self.rt.fill_stack.len())
-        {
-            None
-        } else {
-            self.last_fill()
-        }
+        self.last_fill().filter(|_| self.fill_exists())
     }
     pub(crate) fn unfill_frame(&self) -> Option<&FillFrame> {
         if (self.rt.fill_boundary_stack.last())

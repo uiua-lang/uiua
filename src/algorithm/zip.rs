@@ -685,7 +685,7 @@ fn collect_outputs(
 }
 
 pub fn rows1(f: SigNode, mut xs: Value, depth: usize, inv: bool, env: &mut Uiua) -> UiuaResult {
-    if !inv {
+    if !inv && !env.fill_exists() {
         if let Some((f, mut d)) = f_mon_fast_fn(&f.node, env) {
             d += depth;
             let val = env.without_fill(|env| f(xs, d + 1, env))?;

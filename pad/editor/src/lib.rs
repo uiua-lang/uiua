@@ -19,8 +19,7 @@ use leptos::{
 };
 use leptos_router::{NavigateOptions, hooks::use_navigate};
 use uiua::{
-    PrimClass, PrimDoc, Primitive, Signature, SubNumOrVar, Subscript, SubscriptToken, SysOp, Token,
-    Value,
+    PrimClass, PrimDoc, Primitive, Signature, SubscriptToken, SysOp, Token, Value,
     format::{FormatConfig, format_str},
     is_ident_char, lex,
     lsp::{BindingDocs, BindingDocsKind},
@@ -2801,75 +2800,37 @@ fn prim_sig_class(prim: Primitive, subscript: Option<&SubscriptToken>) -> &'stat
     if get_gayness() == Gayness::Gray {
         return code_font!("");
     }
+    let sub_n = subscript.and_then(|s| s.num.as_ref()?.i()?.to_num()?.as_int());
     match prim {
-        Primitive::Identity => code_font!("stack-function"),
-        Primitive::Transpose if at_least_a_little_gay() => {
-            if let Some(i) = subscript
-                .and_then(|s| s.num.as_ref())
-                .and_then(|n| n.i())
-                .and_then(SubNumOrVar::to_num)
-                .and_then(|n| n.as_int())
-                .filter(|&i| i != 0)
-            {
-                if i > 0 {
-                    code_font!("monadic-function transfem text-gradient")
-                } else {
-                    code_font!("monadic-function transmasc text-gradient")
-                }
-            } else {
-                code_font!("monadic-function trans text-gradient")
-            }
-        }
-        Primitive::Both if at_least_a_little_gay() => {
-            match subscript
-                .and_then(Subscript::n)
-                .and_then(SubNumOrVar::to_num)
-                .and_then(|n| n.as_int())
-                .unwrap_or(2)
-            {
-                0 => code_font!("monadic-function aroace text-gradient"),
-                1 => code_font!("monadic-function aro text-gradient"),
-                2 => code_font!("monadic-modifier bi text-gradient"),
-                _ => code_font!("dyadic-function pan text-gradient"),
-            }
-        }
-        Primitive::Couple => match subscript
-            .and_then(Subscript::n)
-            .and_then(SubNumOrVar::to_num)
-            .and_then(|n| n.as_int())
-            .unwrap_or(2)
-        {
-            0 if at_least_a_little_gay() => {
-                code_font!("monadic-function aroace text-gradient")
-            }
-            1 if at_least_a_little_gay() => code_font!("monadic-function aro text-gradient"),
-            2 => sig_class((2, 1).into()),
-            3 if very_gay() => code_font!("dyadic-function poly text-gradient"),
-            n if n > 3 && at_least_a_little_gay() => {
-                code_font!("dyadic-function poly text-gradient")
-            }
-            n => sig_class((n.unsigned_abs() as usize, 1).into()),
+        Primitive::Transpose if at_least_a_little_gay() => match sub_n.unwrap_or(0) {
+            ..0 => code_font!("monadic-function transmasc text-gradient"),
+            0 => code_font!("monadic-function trans text-gradient"),
+            1.. => code_font!("monadic-function transfem text-gradient"),
+        },
+        Primitive::Both if at_least_a_little_gay() => match sub_n.unwrap_or(2) {
+            0 => code_font!("monadic-modifier aroace text-gradient"),
+            1 => code_font!("monadic-modifier aro text-gradient"),
+            2 => code_font!("monadic-modifier bi text-gradient"),
+            _ => code_font!("monadic-modifier pan text-gradient"),
+        },
+        Primitive::Couple if at_least_a_little_gay() => match sub_n.unwrap_or(2) {
+            0 => code_font!("noadic-function aroace text-gradient"),
+            1 => code_font!("monadic-function aro text-gradient"),
+            3 if very_gay() => code_font!("triadic-function poly text-gradient"),
+            4.. => code_font!("tetradic-function poly text-gradient"),
+            n => sig_class(Signature::new(n.unsigned_abs() as usize, 1)),
         },
         Primitive::Rand if very_gay() => code_font!("text-gradient random"),
-        prim if matches!(prim.class(), PrimClass::Arguments | PrimClass::Debug)
-            && prim.modifier_args().is_none() =>
-        {
-            code_font!("stack-function")
-        }
-        prim if prim.class() == PrimClass::Constant && very_gay() => {
-            code_font!("text-gradient number-lesbian")
-        }
-        prim if prim.class() == PrimClass::Constant => code_font!("number-literal"),
-        prim => {
-            if let Some(m @ 1..) = prim.subscript_margs(subscript) {
-                modifier_class(m)
-            } else {
-                prim.subscript_sig(subscript)
-                    .or(prim.sig())
-                    .map(sig_class)
-                    .unwrap_or(code_font!(""))
-            }
-        }
+        prim if let Some(m @ 1..) = prim.subscript_margs(subscript) => modifier_class(m),
+        prim => match prim.class() {
+            PrimClass::Arguments | PrimClass::Debug => code_font!("stack-function"),
+            PrimClass::Constant if very_gay() => code_font!("text-gradient number-lesbian"),
+            PrimClass::Constant => code_font!("number-literal"),
+            _ => prim
+                .subscript_sig(subscript)
+                .or(prim.sig())
+                .map_or(code_font!(""), sig_class),
+        },
     }
 }
 

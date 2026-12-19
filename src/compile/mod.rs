@@ -18,7 +18,7 @@ use std::{
     iter::{once, repeat_n},
     mem::{replace, swap, take},
     panic::{AssertUnwindSafe, catch_unwind},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     slice,
     sync::Arc,
 };

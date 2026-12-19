@@ -243,20 +243,9 @@ pub trait SysBackend: Any + Send + Sync + 'static {
     fn scan_stdin(&self, count: Option<usize>) -> Result<Vec<u8>, String> {
         Err("Reading from stdin is not supported in this environment".into())
     }
-    /// Read from stdin until a delimiter is reached
+    /// Read from stdin until a delimiter is reached, consuming it but excluding it from the result
     fn scan_until_stdin(&self, delim: &[u8]) -> Result<Vec<u8>, String> {
-        let mut buffer = Vec::new();
-        loop {
-            let bytes = self.scan_stdin(Some(1))?;
-            if bytes.is_empty() {
-                break;
-            }
-            buffer.extend_from_slice(&bytes);
-            if buffer.ends_with(delim) {
-                break;
-            }
-        }
-        Ok(buffer)
+        read_until_delim(delim, || self.scan_stdin(Some(1)))
     }
     /// Set the terminal to raw mode
     fn set_raw_mode(&self, raw_mode: bool) -> Result<(), String> {
@@ -314,20 +303,9 @@ pub trait SysBackend: Any + Send + Sync + 'static {
     fn read_all(&self, handle: Handle) -> Result<Vec<u8>, String> {
         Err("Reading from streams is not supported in this environment".into())
     }
-    /// Read from a stream until a delimiter is reached
+    /// Read from a stream until a delimiter is reached, consuming it but excluding it from the result
     fn read_until(&self, handle: Handle, delim: &[u8]) -> Result<Vec<u8>, String> {
-        let mut buffer = Vec::new();
-        loop {
-            let bytes = self.read(handle, 1)?;
-            if bytes.is_empty() {
-                break;
-            }
-            buffer.extend_from_slice(&bytes);
-            if buffer.ends_with(delim) {
-                break;
-            }
-        }
-        Ok(buffer)
+        read_until_delim(delim, || self.read(handle, 1))
     }
     /// Read lines from a stream
     fn read_lines<'a>(&self, handle: Handle) -> Result<ReadLinesReturnFn<'a>, String> {
@@ -1696,4 +1674,20 @@ pub(crate) fn terminal_size() -> Option<(usize, usize)> {
 
     #[cfg(not(all(not(target_arch = "wasm32"), feature = "terminal_size")))]
     None
+}
+
+fn read_until_delim(
+    delim: &[u8],
+    mut read_byte: impl FnMut() -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
+    let mut buffer = Vec::new();
+    while !buffer.ends_with(delim) {
+        let bytes = read_byte()?;
+        if bytes.is_empty() {
+            return Ok(buffer);
+        }
+        buffer.extend_from_slice(&bytes);
+    }
+    buffer.truncate(buffer.len() - delim.len());
+    Ok(buffer)
 }

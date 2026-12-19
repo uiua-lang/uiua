@@ -397,6 +397,9 @@ impl SysBackend for WebBackend {
     fn read_until(&self, handle: Handle, delim: &[u8]) -> Result<Vec<u8>, String> {
         let mut streams = self.streams.lock().unwrap();
         let stream = streams.get_mut(&handle).ok_or("Invalid stream handle")?;
+        if delim.is_empty() {
+            return Ok(Vec::new());
+        }
         let offset = stream.contents[stream.pos..]
             .windows(delim.len())
             .position(|w| w == delim)

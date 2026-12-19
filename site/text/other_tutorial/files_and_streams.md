@@ -63,7 +63,7 @@ If we pass [`infinity`]() as the number of bytes to read, the stream will read u
 &rs ∞ &fo "example.txt"
 ```
 
-If we want to read up until some delimiter, we can use [`&ru`]() (read until). This function reads from the stream until it encounters a certain sequence of characters or bytes, and returns everything up to that point.
+If we want to read up until some delimiter, we can use [`&ru`]() (read until). This function reads from the stream until it encounters a certain sequence of characters or bytes, and returns everything before the delimiter.
 If the delimiter is not found, the function will read until the end of the stream.
 
 ```uiua
@@ -80,7 +80,7 @@ The [`&w`]() (write) function writes a character or byte array to a stream. It t
 &w "Hello, world!" &fc "file.txt"
 ```
 
-But wait, if we try to read from the file now, it is empty! 
+But wait, if we try to read from the file now, it is empty!
 
 ```uiua
 &w "Hello, world!" &fc "file.txt"

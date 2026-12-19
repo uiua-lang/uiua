@@ -4100,6 +4100,7 @@ sys_op! {
     ///
     /// Expects a delimiter and a stream handle.
     /// The result will be a rank-`1` byte or character array. The type will match the type of the delimiter.
+    /// The delimiter is consumed from the stream but excluded from the result.
     /// The stream handle `0` is stdin.
     /// ex: &ru "Uiua" &fo "example.txt"
     (2, ReadUntil, Stream, "&ru", "read until", Mutating),

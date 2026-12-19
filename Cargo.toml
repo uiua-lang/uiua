@@ -132,6 +132,7 @@ rustls = { version = "0.23.35", optional = true, default-features = false, featu
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 smallvec = { workspace = true, features = ["serde", "union", "const_new"] }
+sys-locale = "0.3.1"
 terminal_size = { version = "0.4.2", optional = true }
 thread_local = "1"
 threadpool = "1.8.1"
@@ -187,7 +188,6 @@ png = { version = "0.18.0", optional = true }
 rustfft = { version = "6.2.0", optional = true }
 rustls-pki-types = { version = "1.15.0", optional = true }
 simple_excel_writer = { version = "0.2.0", optional = true }
-sys-locale = { version = "0.3.1", optional = true }
 vorbis_rs = { workspace = true, optional = true }
 
 # Web-only dependencies
@@ -216,7 +216,6 @@ batteries = [
     "fft",
     "font_shaping",
     "compress",
-    "locale",
 ]
 binary = [
     "ctrlc",
@@ -257,12 +256,12 @@ default = [
 ]
 ffi = ["libffi", "libloading"]
 fft = ["rustfft", "num-complex"]
-font_shaping = ["cosmic-text", "sys-locale"]
+font_shaping = ["cosmic-text"]
 full = ["audio", "webcam", "window"] # Enables all optional features
 ga = ["uiua_parser/multivector"]
 gif = ["dep:gif", "image"]
 invoke = ["open"]
-locale = ["sys-locale"]
+locale = [] # Kept for backward compatibility
 lsp = ["tower-lsp", "tokio", "native_sys"]
 native_sys = ["ureq"]
 no_self_update = [] # Disable the `uiua update` command

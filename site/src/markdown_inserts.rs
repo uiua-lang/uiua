@@ -204,6 +204,12 @@ fn InstallTable() -> impl IntoView {
             },
         ))
     } else if platform.contains("linux")
+        && ["aarch64", "arm64"]
+            .iter()
+            .any(|arch| user_agent.contains(arch) || platform.contains(arch))
+    {
+        Some(("Linux", "aarch64-unknown-linux-gnu"))
+    } else if platform.contains("linux")
         && ["x86_64", "amd64"]
             .iter()
             .any(|arch| user_agent.contains(arch) || platform.contains(arch))

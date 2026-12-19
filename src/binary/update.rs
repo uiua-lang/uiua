@@ -156,6 +156,7 @@ pub fn update(
                 "Your Uiua build ({local}) {} the latest main branch release!",
                 "matches".bright_green().bold()
             );
+            return Ok(());
         }
         UpdateStatus::Current => {
             println!(
@@ -167,12 +168,14 @@ pub fn update(
                     ""
                 }
             );
+            return Ok(());
         }
         UpdateStatus::LocalNewer if main => {
             println!(
                 "Your Uiua build ({local}) is {} than latest main ({remote})!",
                 "newer".bright_green().bold()
             );
+            return Ok(());
         }
         UpdateStatus::LocalNewer => {
             println!(
@@ -184,54 +187,82 @@ pub fn update(
                     ""
                 }
             );
+            return Ok(());
         }
-        UpdateStatus::Diverged => {
-            println!(
-                "Your Uiua build ({local}) {} from latest main\n\
-                Run `{update_command}` to install latest main ({remote})",
-                "diverges".bright_magenta().bold()
-            );
+        UpdateStatus::Available | UpdateStatus::Diverged => {}
+    }
+    let features = [
+        ("audio", cfg!(feature = "audio")),
+        ("webcam", cfg!(feature = "webcam")),
+        ("window", cfg!(feature = "window")),
+    ];
+    let full = features.iter().all(|&(_, enabled)| enabled);
+    let no_binary = || {
+        let repo = "https://github.com/uiua-lang/uiua";
+        let mut install = match command {
+            Some(UpdateCommand::Main) => format!("cargo install --git {repo} --branch main uiua"),
+            Some(UpdateCommand::Pre) => format!("cargo install --git {repo} --tag {remote} uiua"),
+            None => format!("cargo install uiua --version {remote}"),
+        };
+        if !cfg!(feature = "default") {
+            install.push_str(" --no-default-features -F binary");
         }
-        UpdateStatus::Available => {
-            println!(
-                "{} available: {local} → {}",
-                "Update".bright_green(),
-                remote.bright_green().bold()
-            );
-            if check {
-                println!("Run `{update_command}` to update");
-                if !main {
-                    println!("Changelog: https://github.com/uiua-lang/uiua/blob/main/changelog.md");
+        if full {
+            install.push_str(" -F full");
+        } else {
+            for (name, enabled) in features {
+                if enabled {
+                    install.push_str(" -F ");
+                    install.push_str(name);
                 }
             }
         }
-    }
-    if check || !matches!(status, UpdateStatus::Available) {
-        return Ok(());
-    }
-
+        format!(
+            "No matching Uiua {remote} binary for {}/{}.\nRun `{install}` to build from source.",
+            env::consts::OS,
+            env::consts::ARCH
+        )
+    };
     let target = match (env::consts::OS, env::consts::ARCH) {
         ("linux", "x86_64") if cfg!(target_env = "gnu") => "x86_64-unknown-linux-gnu",
+        ("linux", "aarch64") if cfg!(target_env = "gnu") => "aarch64-unknown-linux-gnu",
         ("macos", "x86_64") => "x86_64-apple-darwin",
         ("macos", "aarch64") => "aarch64-apple-darwin",
         ("windows", "x86_64") if cfg!(target_env = "msvc") => "x86_64-pc-windows-msvc",
         ("windows", "aarch64") if cfg!(target_env = "msvc") => "aarch64-pc-windows-msvc",
-        (os, arch) => return Err(format!("No release binary is available for {os}/{arch}").into()),
+        _ => return Err(no_binary().into()),
     };
-    let suffix = if cfg!(target_os = "linux") && !cfg!(feature = "audio") {
-        "-no-audio.zip"
+    let asset = |suffix: &str| {
+        let suffix = format!("-{target}{suffix}.zip");
+        (release.assets.iter()).find(|a| a.name.starts_with("uiua-") && a.name.ends_with(&suffix))
+    };
+    let asset = if cfg!(target_os = "linux") && !full {
+        asset("-minimal").or_else(|| asset("-no-audio"))
     } else {
-        ".zip"
-    };
-    let asset_suffix = format!("-{target}{suffix}");
-    let asset = (release.assets.iter())
-        .find(|asset| asset.name.starts_with("uiua-") && asset.name.ends_with(&asset_suffix))
-        .ok_or_else(|| {
-            format!(
-                "Release {} has no binary for {target}{suffix}",
-                release.tag_name
-            )
-        })?;
+        asset("")
+    }
+    .ok_or_else(no_binary)?;
+
+    if matches!(status, UpdateStatus::Diverged) {
+        println!(
+            "Your Uiua build ({local}) {} from latest main\n\
+            Run `{update_command}` to install latest main ({remote})",
+            "diverges".bright_magenta().bold()
+        );
+        return Ok(());
+    }
+    println!(
+        "{} available: {local} → {}",
+        "Update".bright_green(),
+        remote.bright_green().bold()
+    );
+    if check {
+        println!("Run `{update_command}` to update");
+        if !main {
+            println!("Changelog: https://github.com/uiua-lang/uiua/blob/main/changelog.md");
+        }
+        return Ok(());
+    }
 
     // Download
     let mut archive = tempfile::tempfile()?;

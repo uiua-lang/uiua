@@ -2332,24 +2332,7 @@ impl Compiler {
         let mut rigid_indices = Vec::new();
         let mut flex_indices = Vec::new();
         for (i, (SigNode { node, sig }, span)) in branches.into_iter().enumerate() {
-            let is_flex = (node.iter())
-                .rposition(|node| matches!(node, Node::Prim(Primitive::Assert, _)))
-                .is_some_and(|end| {
-                    (0..end).rev().any(|start| {
-                        let sub = node.slice(start..end);
-                        match sub.as_slice() {
-                            [Node::Push(val, _), Node::Prim(Primitive::Dup, _)]
-                            | [Node::Push(val, _), Node::Push(..)]
-                                if val != &Value::from(1) =>
-                            {
-                                return true;
-                            }
-                            [Node::Format(..), Node::Prim(Primitive::Dup, _)] => return true,
-                            _ => (),
-                        }
-                        sub.is_pure(&self.asm) || !sub.sig().is_ok_and(|sig| sig == (0, 2))
-                    })
-                });
+            let is_flex = node.is_noreturn(&self.asm);
             br.push((SigNode::new(sig, node), span));
             if is_flex {
                 flex_indices.push(i);

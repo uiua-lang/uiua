@@ -286,6 +286,8 @@ M! ←^ $"⬚°◌/_"⊢
 
 F ← (⍣°◌0)
 ⍤⤙≍ 8 ⬚8F
+F ← (˙⍤1 ⍣°◌0)
+⍤⤙≍ 8 ⬚8F
 
 # Proxy values/empty type checking
 F ← +@A˙⊟

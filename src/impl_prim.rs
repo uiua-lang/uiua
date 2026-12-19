@@ -119,7 +119,7 @@ impl_primitive!(
     (1, ACosH),
     (1, ATanH),
     (1, Ln),
-    (0, UnPop),
+    (0, UnPop, Impure),
     (1, UnBits(Option<usize>)),
     (1, UnWhere),
     (1(2), UnCouple),

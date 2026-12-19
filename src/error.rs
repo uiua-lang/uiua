@@ -58,6 +58,8 @@ pub enum UiuaErrorKind {
     Interrupted,
     /// A dummy error
     Unreachable,
+    /// A child thread disconnected from its parent when receiving
+    ClosedChannel,
 }
 
 impl UiuaErrorKind {
@@ -116,6 +118,7 @@ impl fmt::Display for UiuaError {
             UiuaErrorKind::CompilerPanic(message) => message.fmt(f),
             UiuaErrorKind::Interrupted => write!(f, "# Program interrupted"),
             UiuaErrorKind::Unreachable => write!(f, "Unreachable reached"),
+            UiuaErrorKind::ClosedChannel => write!(f, "Thread channel closed"),
         }
     }
 }
@@ -312,9 +315,6 @@ impl UiuaError {
                 [("Maximum execution time exceeded", span.clone())],
             ),
             UiuaErrorKind::CompilerPanic(message) => Report::new(kind, message),
-            UiuaErrorKind::Load(..) | UiuaErrorKind::Format(..) => {
-                Report::new(kind, self.to_string())
-            }
             UiuaErrorKind::Interrupted => {
                 return Report {
                     fragments: vec![ReportFragment::Plain(self.to_string())],
@@ -323,6 +323,9 @@ impl UiuaError {
             }
             UiuaErrorKind::Unreachable => {
                 panic!("Attemped to get report from unreachable error")
+            }
+            UiuaErrorKind::Load(..) | UiuaErrorKind::Format(..) | UiuaErrorKind::ClosedChannel => {
+                Report::new(kind, self.to_string())
             }
         };
         report = report_trace(report, &self.meta.trace);

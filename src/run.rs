@@ -1500,7 +1500,7 @@ impl Uiua {
             }),
             ..ThisThread::default()
         };
-        let make_env = || Uiua {
+        let mut env = Uiua {
             asm: self.asm.clone(),
             rt: Runtime {
                 stack: (self.rt.stack)
@@ -1539,6 +1539,15 @@ impl Uiua {
         #[cfg(not(target_arch = "wasm32"))]
         let recv = {
             let (send, recv) = crossbeam_channel::unbounded();
+            let run = move || {
+                let result = env.exec(f).map(|_| env.take_stack());
+                if let Err(e) = &result
+                    && !matches!(*e.kind, UiuaErrorKind::ClosedChannel)
+                {
+                    eprintln!("{}", e.report());
+                }
+                _ = send.send(result);
+            };
             if _pool {
                 use std::sync::LazyLock;
                 static MAX_THREADS: LazyLock<usize> = LazyLock::new(|| {
@@ -1554,33 +1563,16 @@ impl Uiua {
                 while pool.active_count() >= *MAX_THREADS {
                     std::thread::yield_now();
                 }
-                let mut env = make_env();
-                pool.execute(move || {
-                    _ = send.send(
-                        env.exec(f)
-                            .map(|_| env.take_stack())
-                            .inspect_err(|e| eprintln!("{}", e.report())),
-                    )
-                });
+                pool.execute(run);
             } else {
-                let mut env = make_env();
                 std::thread::Builder::new()
-                    .spawn(move || {
-                        _ = send.send(
-                            env.exec(f)
-                                .map(|_| env.take_stack())
-                                .inspect_err(|e| eprintln!("{}", e.report())),
-                        )
-                    })
+                    .spawn(run)
                     .map_err(|e| self.error(format!("Error spawning thread: {e}")))?;
             }
             recv
         };
         #[cfg(target_arch = "wasm32")]
-        let result = {
-            let mut env = make_env();
-            env.exec(f).map(|_| env.take_stack())
-        };
+        let result = env.exec(f).map(|_| env.take_stack());
 
         let id = self.rt.thread.next_child_id;
         self.rt.thread.next_child_id += 1;
@@ -1690,13 +1682,8 @@ impl Uiua {
         let ids = id.as_natural_array(self, "Thread id must be an array of natural numbers")?;
         let mut values = Vec::with_capacity(ids.data.len());
         for id in ids.data {
-            values.push(self.channel(id)?.recv.recv().map_err(|_| {
-                if let Err(e) = self.wait(id.into()) {
-                    e
-                } else {
-                    self.error("Thread channel closed")
-                }
-            })?);
+            let value = (self.channel(id)?.recv.recv()).map_err(|_| self.recv_error(id))?;
+            values.push(value);
         }
         let mut val = self.rows_to_value(values)?;
         let mut shape = ids.shape;
@@ -1713,16 +1700,19 @@ impl Uiua {
         let value = match self.channel(id)?.recv.try_recv() {
             Ok(value) => value,
             Err(TryRecvError::Empty) => return Err(self.error("No value available")),
-            Err(_) => {
-                return Err(if let Err(e) = self.wait(id.into()) {
-                    e
-                } else {
-                    self.error("Thread channel closed")
-                });
-            }
+            Err(TryRecvError::Disconnected) => return Err(self.recv_error(id)),
         };
         self.push(value);
         Ok(())
+    }
+    fn recv_error(&mut self, id: usize) -> UiuaError {
+        if id == 0 {
+            UiuaErrorKind::ClosedChannel.error()
+        } else if let Err(e) = self.wait(id.into()) {
+            e
+        } else {
+            self.error("Thread channel closed")
+        }
     }
     fn channel(&self, id: usize) -> UiuaResult<&Channel> {
         Ok(if id == 0 {

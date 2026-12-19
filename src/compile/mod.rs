@@ -17,7 +17,6 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     iter::{once, repeat_n},
     mem::{replace, swap, take},
-    ops::ControlFlow,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Component, Path, PathBuf},
     slice,

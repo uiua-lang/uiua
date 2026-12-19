@@ -171,21 +171,18 @@ impl Compiler {
                 let ua_hash = hash_bytes(&bytes);
                 let cache_subpath = match file_kind {
                     FileScopeKind::Source => {
-                        let file = format!("{ua_hash:016x}.uasm");
-                        let stem = path.with_extension("");
-                        let mut components = stem.components();
-
-                        match components.try_fold(0usize, |n, component| match component {
-                            Component::ParentDir => ControlFlow::Continue(n + 1),
-                            Component::Prefix(_) | Component::RootDir => ControlFlow::Continue(n),
-                            first => ControlFlow::Break((n, first)),
-                        }) {
-                            ControlFlow::Continue(n) => PathBuf::from(n.to_string()).join(file),
-                            ControlFlow::Break((n, first)) => PathBuf::from(n.to_string())
-                                .join(first)
-                                .join(components.as_path())
-                                .join(file),
+                        let mut depth = 0;
+                        let mut relative = PathBuf::new();
+                        for component in path.with_extension("").components() {
+                            match component {
+                                Component::ParentDir => depth += 1,
+                                Component::Normal(name) => relative.push(name),
+                                _ => {}
+                            }
                         }
+                        PathBuf::from(depth.to_string())
+                            .join(relative)
+                            .join(format!("{ua_hash:016x}.uasm"))
                     }
                     FileScopeKind::Git => {
                         let mut p = PathBuf::new();

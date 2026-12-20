@@ -439,7 +439,10 @@ fn NotFound() -> impl IntoView {
 fn prim_html(prim: Primitive, glyph_only: bool, hide_docs: bool) -> String {
     use uiua::PrimDoc;
 
-    let symbol_class = format!("prim-glyph {}", uiua_editor::prim_class(prim));
+    let symbol_class = format!(
+        "prim-glyph {}",
+        uiua_editor::prim_classes(prim, None).join(" ")
+    );
     let symbol = prim.to_string();
     let name = if !glyph_only && symbol != prim.name() {
         format!(" {}", prim.name())

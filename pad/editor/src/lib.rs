@@ -2735,10 +2735,7 @@ pub fn prim_classes(prim: Primitive, subscript: Option<&SubscriptToken>) -> Vec<
         adicity = prim.subscript_margs(subscript);
     } else {
         classes.push("function");
-        if matches!(
-            prim.class(),
-            PrimClass::MonadicPervasive | PrimClass::DyadicPervasive
-        ) {
+        if prim.class().is_pervasive() {
             classes.push("pervasive");
         }
         adicity = prim

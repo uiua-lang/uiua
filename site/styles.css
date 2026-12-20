@@ -1232,78 +1232,11 @@ option,
     background-color: light-dark(#fffa, #0003);
 }
 
-@media (prefers-color-scheme: dark) {
-    .stack-function {
-        color: #d1daec;
-    }
-}
-
-@media (prefers-color-scheme: light) {
-    .stack-function {
-        color: #344;
-    }
-}
-
 .private-binding {
     opacity: 0.6;
 }
 
-.module {
-    color: #d7be8c;
-}
-
-.noadic-function {
-    color: #ed5e6a;
-}
-
-.monadic-function {
-    color: #95d16a;
-}
-
-.dyadic-function {
-    color: #54b0fc;
-}
-
-.triadic-function {
-    color: #8078f1;
-}
-
-.tetradic-function {
-    color: #f590c8;
-}
-
-.pentadic-function {
-    color: #f870a0;
-}
-
-.hexadic-function {
-    color: #ff5080;
-}
-
-.monadic-modifier {
-    color: #f0c36f;
-}
-
-.dyadic-modifier {
-    color: #cc6be9;
-}
-
-.triadic-modifier {
-    color: #40f0a0;
-}
-
-.space-character {
-    border-width: 2px;
-    border-radius: 0.3em;
-    border-style: dashed;
-    margin: 0 -2px;
-}
-
-.number-literal {
-    color: #f08050;
-}
-
-.comment-span {
+.comment {
     color: #888;
 }
 
@@ -1311,109 +1244,61 @@ option,
     color: #8888;
 }
 
-@media (prefers-color-scheme: light) {
-    .bracket-1 {
-        color: #055;
+main.syntax-color .code-font {
+    &.function {
+        &.noadic { color: #ed5e6a; }
+        &.monadic { color: #95d16a; }
+        &.dyadic { color: #54b0fc; }
+        &.triadic { color: #8078f1; }
+        &.tetradic { color: #f590c8; }
+        &.pentadic { color: #f870a0; }
+        &.hexadic,
+        &.polyadic { color: #ff5080; }
+        &.stack {
+            color: light-dark(#344, #d1daec);
+        }
     }
-    .bracket-2 {
-        color: #505;
+    &.module {
+        color: #d7be8c;
     }
-    .bracket-3 {
-        color: #550;
+    &.modifier {
+        color: #40f0a0;
+        &.monadic { color: #f0c36f; }
+        &.dyadic { color: #cc6be9; }
     }
-}
-
-@media (prefers-color-scheme: dark) {
-    .bracket-1 {
-        color: #bff;
+    &.bracket {
+        /* TODO: this doesn't currently respect the pad setting */
+        &.depth-1 { color: light-dark(#055, #bff); }
+        &.depth-2 { color: light-dark(#505, #fbf); }
+        &.depth-3 { color: light-dark(#550, #ffb); }
     }
-    .bracket-2 {
-        color: #fbf;
+    &.constant,
+    &.literal {
+        &.number { color: #f08050; }
+        &.string,
+        &.character {
+            color: light-dark(#1c9, #20f9fc);
+            /* TODO: this hasn't been made to work properly yet */
+            &.space {
+                border-color: #20f9fc80;
+                border-width: 2px;
+                border-radius: 0.3em;
+                border-style: dashed;
+                margin: 0 -2px;
+            }
+        }
     }
-    .bracket-3 {
-        color: #ffb;
-    }
-}
-
-@media (prefers-color-scheme: dark) {
-    .string-literal-span {
-        color: #20f9fc;
-    }
-
-    .space-character {
-        border-color: #20f9fc80;
-    }
-
-    .strand-span {
-        color: #fff8;
-    }
-}
-
-@media (prefers-color-scheme: light) {
-    .string-literal-span {
-        color: #1c9;
-    }
-
-    .space-character {
-        border-color: #1c98;
-    }
-
-    .strand-span {
-        color: #0008;
+    &.strand {
+        color: light-dark(#0008, #fff8);
     }
 }
 
-@media (prefers-color-scheme: dark) {
-    .output-a {
-        color: #cff;
-    }
-
-    .output-b {
-        color: #ccf;
-    }
-
-    .output-c {
-        color: #fcf;
-    }
-
-    .output-d {
-        color: #fcc;
-    }
-
-    .output-e {
-        color: #ffc;
-    }
-
-    .output-f {
-        color: #cfc;
-    }
-}
-
-@media (prefers-color-scheme: light) {
-    .output-a {
-        color: #225;
-    }
-
-    .output-b {
-        color: #525;
-    }
-
-    .output-c {
-        color: #522;
-    }
-
-    .output-d {
-        color: #552;
-    }
-
-    .output-e {
-        color: #252;
-    }
-
-    .output-f {
-        color: #255;
-    }
-}
+.output-a { color: light-dark(#225, #cff); }
+.output-b { color: light-dark(#525, #ccf); }
+.output-c { color: light-dark(#522, #fcf); }
+.output-d { color: light-dark(#552, #fcc); }
+.output-e { color: light-dark(#252, #ffc); }
+.output-f { color: light-dark(#255, #cfc); }
 
 #editor-help {
     margin: 0.4em 0 0 0;
@@ -1567,97 +1452,158 @@ a.clean {
     color: #db2;
 }
 
-.text-gradient {
+
+main.syntax-ally .primitive:is(
+    .transpose,
+    .both,
+    .couple:not(.dyadic, .triadic),
+    .on:has(+ .by),
+    .on + .by
+),
+main.syntax-gay :is(
+    .monadic,
+    .dyadic,
+    .couple.triadic,
+    .random,
+    .literal,
+    .constant,
+    .comment
+),
+.code-font.pride-flag {
     background-size: 100%;
     background-clip: text;
     -webkit-background-clip: text;
     -moz-background-clip: text;
     -webkit-text-fill-color: transparent;
     -moz-text-fill-color: transparent;
+
+    &:not(.comment, .random, .string, .character, .pan) {
+        -webkit-text-stroke: 0.01em light-dark(#000, #fff8);
+        &.poly {
+            -webkit-text-stroke-color: light-dark(#000, #fff);
+        }
+    }
 }
 
-.trans {
-    background-image: var(--flag-trans);
+main.syntax-gay .code-font {
+    &.function {
+        &.monadic {
+            background-image: var(--flag-aro-monadic);
+        }
+        &.dyadic {
+            background-image: var(--flag-gay-dyadic);
+        }
+    }
+    &.modifier {
+        &.monadic {
+            background-image: var(--flag-pan-monadic);
+            -webkit-text-stroke-width: 0 !important;
+        }
+        &.dyadic {
+            background-image: var(--flag-fluid-dyadic);
+        }
+    }
+    &.literal,
+    &.constant {
+        &.character,
+        &.string {
+            background-image: var(--gradient-rainbow);
+        }
+        &.number {
+            background-image: var(--flag-lesbian-number);
+        }
+    }
+    &.comment {
+        background-image: var(--gradient-gray);
+    }
+    &.primitive.couple.triadic {
+        background-image: var(--flag-poly);
+        -webkit-text-stroke-color: light-dark(#000, #fff);
+    }
+    &.primitive.random {
+        background-image: var(--gradient-random);
+        animation: animate-random 1s linear infinite;
+        background-size: 700% 100%;
+    }
 }
-.transfem {
-    background-image: var(--flag-transfem);
+
+/* These selectors should have higher specificity than the Very Gay ones. */
+/* Failure to do so may result in e.g. gay ∩ or aro ⍉ */
+main.syntax-ally .code-font {
+    &.function.primitive.transpose {
+        background-image: var(--flag-trans);
+        &[data-subscript] {
+            background-image: var(--flag-transfem);
+        }
+        &[data-subscript="0"] {
+            background-image: var(--flag-trans);
+        }
+        &[data-subscript^="-"] {
+            background-image: var(--flag-transmasc);
+        }
+    }
+    &.modifier.primitive.both {
+        background-image: var(--flag-bi);
+        &[data-subscript] {
+            background-image: var(--flag-pan);
+        }
+        &[data-subscript="0"] {
+            background-image: var(--flag-aroace);
+        }
+        &[data-subscript="1"] {
+            background-image: var(--flag-aro);
+        }
+        &[data-subscript="2"] {
+            background-image: var(--flag-bi);
+        }
+    }
+    &.function.primitive.couple {
+        &.noadic {
+            background-image: var(--flag-aroace);
+        }
+        &.monadic {
+            background-image: var(--flag-aro);
+        }
+        &.tetradic,
+        &.pentadic,
+        &.hexadic,
+        &.polyadic {
+            background-image: var(--flag-poly);
+            -webkit-text-stroke-color: light-dark(#000, #fff);
+        }
+    }
+    &.modifier.primitive.on:has(+ .modifier.primitive.by),
+    &.modifier.primitive.on + .modifier.primitive.by {
+        &.on {
+            background-position-x: left;
+        }
+        &.by {
+            background-position-x: right;
+        }
+        background-image: var(--flag-nb-diagonal);
+        background-size: 200% 100%;
+    }
 }
-.transmasc {
-    background-image: var(--flag-transmasc);
-}
-.bi {
-    background-image: var(--flag-bi);
-}
-.pan {
-    background-image: var(--flag-pan);
-}
-.monadic-pan {
-    background-image: var(--flag-pan-monadic);
-}
-.rainbow {
-    background-image: var(--flag-rainbow);
-}
-.gay {
-    background-image: var(--flag-gay);
-}
-.dyadic-gay {
-    background-image: var(--flag-gay-dyadic);
-}
-.ace {
-    background-image: var(--flag-ace);
-}
-.aro {
-    background-image: var(--flag-aro);
-}
-.monadic-aro {
-    background-image: var(--flag-aro-monadic);
-}
-.aroace {
-    background-image: var(--flag-aroace);
-}
-.nb {
-    background-image: var(--flag-nb-vertical);
-}
-.nb2 {
-    background-image: var(--flag-nb-diagonal);
-}
-.fluid {
-    background-image: var(--flag-fluid);
-}
-.dyadic-fluid {
-    background-image: var(--flag-fluid-dyadic);
-}
-.queer {
-    background-image: var(--flag-queer);
-}
-.lesbian {
-    background-image: var(--flag-lesbian);
-}
-.number-lesbian {
-    background-image: var(--flag-lesbian-number);
-}
-.agender {
-    background-image: var(--flag-lesbian-agender);
-}
-.poly {
-    background-image: var(--flag-poly);
-}
-.rainbow {
-    background-image: var(--flag-rainbow);
-}
-.bright-rainbow {
-    background-image: var(--gradient-rainbow);
-}
-.graynbow {
-    background-image: var(--gradient-gray);
-}
-.caution {
-    background-image: var(--flag-caution);
-}
-.random {
-    background-image: var(--gradient-random);
-    animation: animate-random 1s linear infinite;
-    background-size: 700% 100%;
+
+.pride-flag {
+    &.trans     { background-image: var(--flag-trans);       }
+    &.transfem  { background-image: var(--flag-transfem);    }
+    &.transmasc { background-image: var(--flag-transmasc);   }
+    &.bi        { background-image: var(--flag-bi);          }
+    &.pan       { background-image: var(--flag-pan);         }
+    &.rainbow   { background-image: var(--flag-rainbow);     }
+    &.gay       { background-image: var(--flag-gay);         }
+    &.ace       { background-image: var(--flag-ace);         }
+    &.aro       { background-image: var(--flag-aro);         }
+    &.aroace    { background-image: var(--flag-aroace);      }
+    &.nb        { background-image: var(--flag-nb-vertical); }
+    &.fluid     { background-image: var(--flag-fluid);       }
+    &.queer     { background-image: var(--flag-queer);       }
+    &.lesbian   { background-image: var(--flag-lesbian);     }
+    &.agender   { background-image: var(--flag-agender);     }
+    &.rainbow   { background-image: var(--flag-rainbow);     }
+    &.caution   { background-image: var(--flag-caution);     }
+    &.poly      { background-image: var(--flag-poly);        }
 }
 
 @keyframes animate-random {
@@ -1787,57 +1733,6 @@ a.clean {
     .image-visibility {
         -webkit-filter: invert(1);
         filter: invert(1);
-    }
-}
-
-@media (prefers-color-scheme: light) {
-    .trans,
-    .transfem,
-    .transmasc,
-    .pan,
-    .ace,
-    .aro,
-    .aroace,
-    .rainbow,
-    .nb,
-    .nb2,
-    .agender,
-    .poly,
-    .fluid,
-    .queer,
-    .gay,
-    .lesbian,
-    .monadic-pan,
-    .dyadic-gay,
-    .monadic-aro,
-    .dyadic-fluid,
-    .number-lesbian,
-    .caution {
-        -webkit-text-stroke: 0.01em #000;
-    }
-}
-
-@media (prefers-color-scheme: dark) {
-    .bi,
-    .nb,
-    .nb2,
-    .ace,
-    .aro,
-    .aroace,
-    .agender,
-    .fluid,
-    .gay,
-    .lesbian,
-    .dyadic-gay,
-    .monadic-aro,
-    .dyadic-fluid,
-    .number-lesbian,
-    .caution {
-        -webkit-text-stroke: 0.01em #fff8;
-    }
-
-    .poly {
-        -webkit-text-stroke: 0.01em #fff;
     }
 }
 

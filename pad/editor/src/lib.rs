@@ -19,11 +19,9 @@ use leptos::{
 };
 use leptos_router::{NavigateOptions, hooks::use_navigate};
 use uiua::{
-    PrimClass, PrimDoc, Primitive, Signature, SubscriptToken, SysOp, Token, Value,
+    PrimClass, PrimDoc, Primitive, SubscriptToken, SysOp, Token,
     format::{FormatConfig, format_str},
-    is_ident_char, lex,
-    lsp::{BindingDocs, BindingDocsKind},
-    now, seed_random,
+    is_ident_char, lex, now, seed_random,
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{
@@ -1316,7 +1314,7 @@ pub fn Editor<'a>(
                 on:mouseover=onmouseover
                 on:mouseleave=onmouseleave
             >
-                <div class=prim_class(prim)>{glyph}</div>
+                <div class=prim_classes(prim, None).join(" ")>{glyph}</div>
             </button>
         }
         .into_any()
@@ -1343,11 +1341,11 @@ pub fn Editor<'a>(
 
             // Additional code buttons
             let syntax_buttons = [
-                ("¯", "(`) negative", number_class(), None, ""),
+                ("¯", "(`) negative", "literal number", None, ""),
                 (
                     "_",
                     "strand",
-                    "strand-span",
+                    "strand",
                     None,
                     "tutorial/Arrays#creating-arrays",
                 ),
@@ -1375,21 +1373,21 @@ pub fn Editor<'a>(
                 (
                     "@",
                     "character",
-                    string_class(),
+                    "literal character",
                     None,
                     "tutorial/Types#characters",
                 ),
                 (
                     "$",
                     "format/multiline string",
-                    string_class(),
+                    "literal string",
                     None,
                     "tutorial/Modifiers and Functions#format-strings",
                 ),
                 (
                     "\"",
                     "string",
-                    string_class(),
+                    "literal string",
                     Some(('"', '"')),
                     "tutorial/Types#characters",
                 ),
@@ -1414,14 +1412,14 @@ pub fn Editor<'a>(
                 (
                     "#",
                     "comment",
-                    "comment-span",
+                    "comment",
                     None,
                     "tutorial/Basic Data Manipulation and Formatting#comments",
                 ),
             ];
             for (i, (glyph, title, class, surround, doc)) in syntax_buttons.into_iter().enumerate()
             {
-                let class = format!("glyph-button {class}");
+                let class = format!("glyph-button code-font {class}");
                 // Navigate to the docs page on ctrl/shift+click
                 let onclick = move |event: MouseEvent| {
                     if !doc.is_empty() && os_ctrl(&event) {
@@ -1479,7 +1477,7 @@ pub fn Editor<'a>(
                 .max()
                 .unwrap();
             for prim in named_prims {
-                let class = format!("{} named-function-button", prim_class(prim));
+                let class = prim_classes(prim, None).join(" ");
                 let doc = PrimDoc::from(prim);
                 let mut desc = doc.short_text().to_string();
                 if desc.chars().count() > 30 {
@@ -1487,7 +1485,7 @@ pub fn Editor<'a>(
                 }
                 let text = format!("{:max_name_len$} - {desc}", prim.name()).replace(' ', " ");
                 options.push(view! {
-                    <option class=class value=prim.name()>
+                    <option class:named-function-button class=class value=prim.name()>
                         {text}
                     </option>
                 });
@@ -2672,7 +2670,7 @@ pub fn Prim(
     #[prop(optional)] glyph_only: bool,
     #[prop(optional)] hide_docs: bool,
 ) -> impl IntoView {
-    let symbol_class = format!("prim-glyph {}", prim_class(prim));
+    let symbol_class = prim_classes(prim, None).join(" ");
     let symbol = prim.to_string();
     let name = if !glyph_only && symbol != prim.name() {
         format!(" {}", prim.name())
@@ -2706,7 +2704,7 @@ pub fn Prim(
         view! {
             <a href=href class="prim-code-a">
                 <code>
-                    <span class=symbol_class>{symbol}</span>
+                    <span class:prim-glyph class=symbol_class>{symbol}</span>
                     {name}
                 </code>
             </a>
@@ -2725,162 +2723,63 @@ pub fn Prim(
     }
 }
 
-pub fn prim_class(prim: Primitive) -> &'static str {
-    prim_sig_class(prim, None)
-}
-
-macro_rules! code_font {
-    ($class:literal) => {
-        concat!("code-font ", $class)
-    };
-}
-pub(crate) use code_font;
-
-fn number_class() -> &'static str {
-    match get_gayness() {
-        Gayness::VeryGay => "text-gradient number-lesbian",
-        Gayness::Gray => "",
-        _ => "number-literal",
+pub fn prim_classes(prim: Primitive, subscript: Option<&SubscriptToken>) -> Vec<&'static str> {
+    let name = prim.name();
+    let mut classes = vec!["code-font", "primitive", name];
+    let adicity;
+    if prim.is_constant() {
+        classes.extend(["constant", "number"]);
+        adicity = Some(0);
+    } else if prim.is_modifier() {
+        classes.push("modifier");
+        adicity = prim.subscript_margs(subscript);
+    } else {
+        classes.push("function");
+        adicity = prim
+            .subscript_sig(subscript)
+            .or(prim.sig())
+            .map(|s| s.args());
     }
+    if let Some(n) = adicity {
+        classes.push(adicity_class(n));
+    }
+    if matches!(prim.class(), PrimClass::Arguments | PrimClass::Debug) {
+        classes.push("stack");
+    }
+    classes
 }
 
-fn string_class() -> &'static str {
-    match get_gayness() {
-        Gayness::VeryGay => "text-gradient bright-rainbow",
-        Gayness::Gray => "",
-        _ => "string-literal-span",
-    }
-}
-
-fn module_class() -> &'static str {
-    match get_gayness() {
-        Gayness::Gray => "",
-        _ => "module",
-    }
-}
-
-fn comment_class() -> &'static str {
-    match get_gayness() {
-        Gayness::VeryGay => "text-gradient graynbow",
-        _ => "comment-span",
-    }
-}
-
-fn sig_class(sig: Signature) -> &'static str {
-    if get_gayness() == Gayness::Gray {
-        return code_font!("");
-    }
-    match sig.args() {
-        0 => code_font!("noadic-function"),
-        1 if very_gay() => code_font!("text-gradient monadic-aro"),
-        1 => code_font!("monadic-function"),
-        2 if very_gay() => code_font!("text-gradient dyadic-gay"),
-        2 => code_font!("dyadic-function"),
-        3 => code_font!("triadic-function"),
-        4 => code_font!("tetradic-function"),
-        5 => code_font!("pentadic-function"),
-        _ => code_font!("hexadic-function"),
+fn adicity_class(n: usize) -> &'static str {
+    match n {
+        0 => "noadic",
+        1 => "monadic",
+        2 => "dyadic",
+        3 => "triadic",
+        4 => "tetradic",
+        5 => "pentadic",
+        6 => "hexadic",
+        7.. => "polyadic",
     }
 }
 
-fn modifier_class(margs: usize) -> &'static str {
-    if get_gayness() == Gayness::Gray {
-        return code_font!("");
-    }
-    match margs {
-        0 | 1 if very_gay() => code_font!("text-gradient monadic-pan"),
-        0 | 1 => code_font!("monadic-modifier"),
-        2 if very_gay() => code_font!("text-gradient dyadic-fluid"),
-        2 => code_font!("dyadic-modifier"),
-        _ => code_font!("triadic-modifier"),
-    }
-}
-
-fn prim_sig_class(prim: Primitive, subscript: Option<&SubscriptToken>) -> &'static str {
-    if get_gayness() == Gayness::Gray {
-        return code_font!("");
-    }
-    let sub_n = subscript.and_then(|s| s.num.as_ref()?.i()?.to_num()?.as_int());
-    match prim {
-        Primitive::Transpose if at_least_a_little_gay() => match sub_n.unwrap_or(0) {
-            ..0 => code_font!("monadic-function transmasc text-gradient"),
-            0 => code_font!("monadic-function trans text-gradient"),
-            1.. => code_font!("monadic-function transfem text-gradient"),
-        },
-        Primitive::Both if at_least_a_little_gay() => match sub_n.unwrap_or(2) {
-            0 => code_font!("monadic-modifier aroace text-gradient"),
-            1 => code_font!("monadic-modifier aro text-gradient"),
-            2 => code_font!("monadic-modifier bi text-gradient"),
-            _ => code_font!("monadic-modifier pan text-gradient"),
-        },
-        Primitive::Couple if at_least_a_little_gay() => match sub_n.unwrap_or(2) {
-            0 => code_font!("noadic-function aroace text-gradient"),
-            1 => code_font!("monadic-function aro text-gradient"),
-            3 if very_gay() => code_font!("triadic-function poly text-gradient"),
-            4.. => code_font!("tetradic-function poly text-gradient"),
-            n => sig_class(Signature::new(n.unsigned_abs() as usize, 1)),
-        },
-        Primitive::Rand if very_gay() => code_font!("text-gradient random"),
-        prim if let Some(m @ 1..) = prim.subscript_margs(subscript) => modifier_class(m),
-        prim => match prim.class() {
-            PrimClass::Arguments | PrimClass::Debug => code_font!("stack-function"),
-            PrimClass::Constant if very_gay() => code_font!("text-gradient number-lesbian"),
-            PrimClass::Constant => code_font!("number-literal"),
-            _ => prim
-                .subscript_sig(subscript)
-                .or(prim.sig())
-                .map_or(code_font!(""), sig_class),
-        },
-    }
-}
-
-pub fn binding_name_class(name: &str) -> Option<&'static str> {
+pub fn pride_flag_class(name: &str) -> Option<&'static str> {
     Some(match name {
-        "Trans" | "Transgender" => code_font!("trans text-gradient"),
-        "Bi" | "Bisexual" => code_font!("bi text-gradient"),
-        "Pan" | "Pansexual" => code_font!("pan text-gradient"),
-        "Rainbow" | "LGBT" | "Lgbt" => code_font!("rainbow text-gradient"),
-        "Gay" => code_font!("gay text-gradient"),
-        "Lesbian" => code_font!("lesbian text-gradient"),
-        "Ace" | "Asexual" => code_font!("ace text-gradient"),
-        "Aro" | "Aromantic" => code_font!("aro text-gradient"),
-        "AroAce" => code_font!("aroace text-gradient"),
-        "Agender" => code_font!("agender text-gradient"),
-        "Nb" | "Enby" | "Nonbinary" | "NonBinary" => code_font!("nb text-gradient"),
-        "Fluid" | "Genderfluid" | "GenderFluid" => code_font!("fluid text-gradient"),
-        "Queer" | "Genderqueer" | "GenderQueer" => code_font!("queer text-gradient"),
-        "Poly" | "Polyamorous" => code_font!("poly text-gradient"),
+        "Trans" | "Transgender" => "trans",
+        "Bi" | "Bisexual" => "bi",
+        "Pan" | "Pansexual" => "pan",
+        "Rainbow" | "LGBT" | "Lgbt" => "rainbow",
+        "Gay" => "gay",
+        "Lesbian" => "lesbian",
+        "Ace" | "Asexual" => "ace",
+        "Aro" | "Aromantic" => "aro",
+        "AroAce" => "aroace",
+        "Agender" => "agender",
+        "Nb" | "Enby" | "Nonbinary" | "NonBinary" => "nb",
+        "Fluid" | "Genderfluid" | "GenderFluid" => "fluid",
+        "Queer" | "Genderqueer" | "GenderQueer" => "queer",
+        "Poly" | "Polyamorous" => "poly",
         _ => return None,
     })
-}
-
-fn binding_class(name: &str, docs: &BindingDocs) -> &'static str {
-    binding_name_class(name).unwrap_or_else(|| match docs.kind {
-        BindingDocsKind::Constant(_) => code_font!(""),
-        BindingDocsKind::Function { sig, .. } => sig_class(sig),
-        BindingDocsKind::Modifier(margs) => modifier_class(margs),
-        BindingDocsKind::Module { .. } => code_font!("module"),
-        BindingDocsKind::Error => code_font!("output-error"),
-    })
-}
-
-fn binding_style(docs: &BindingDocs) -> String {
-    if !get_rgb_bindings() {
-        return String::new();
-    }
-    if let BindingDocsKind::Constant(Some(val)) = &docs.kind
-        && let Value::Num(nums) = val
-        && let [r, g, b] = *nums.data()
-        && [r, g, b].iter().all(|c| (0.0..=1.0).contains(c))
-    {
-        return format!(
-            "color: rgb({}, {}, {})",
-            (r * 255.0).round(),
-            (g * 255.0).round(),
-            (b * 255.0).round(),
-        );
-    }
-    String::new()
 }
 
 pub fn editor_shortcuts() -> String {

@@ -20,10 +20,10 @@ use leptos_router::{components::*, hooks::*, *};
 use rand::prelude::*;
 use uiua::{ConstantDef, Primitive, SysOp, now};
 use uiua_editor::{
-    Editor, EditorMode, Prim, binding_name_class, editor_shortcuts, lang,
+    Editor, EditorMode, Prim, editor_shortcuts, lang, pride_flag_class,
     utils::{
-        ChallengeDef, get_april_fools_setting, get_april_fools_time, its_called_weewuh, on_mac,
-        set_april_fools,
+        ChallengeDef, Gayness, at_least_a_little_gay, get_april_fools_setting,
+        get_april_fools_time, get_gayness, its_called_weewuh, on_mac, set_april_fools, very_gay,
     },
 };
 use wasm_bindgen::JsCast;
@@ -142,7 +142,11 @@ pub fn Site() -> impl IntoView {
                 <Route path=path!("embedpad") view=EmbedPad/>
                 <Route path=path!("embed") view=Embed/>
                 <ParentRoute path=path!("") view=move || view! {
-                    <main>
+                    <main
+                        class:syntax-color=|| get_gayness() != Gayness::Gray
+                        class:syntax-ally=|| at_least_a_little_gay()
+                        class:syntax-gay=|| very_gay()
+                    >
                         <div id="top">
                             <div id="header">
                                 <div id="header-left">
@@ -492,21 +496,17 @@ pub fn Prims<const N: usize>(
 #[component]
 #[allow(clippy::needless_lifetimes)]
 fn Const<'a>(con: &'a ConstantDef) -> impl IntoView {
-    let name_class = binding_name_class(con.name);
-    let outer_class = if name_class.is_some() {
-        "prim-code-a code-background"
-    } else {
-        "prim-code-a"
-    };
-    let inner_class = format!(
-        "prim-code stack-function {}",
-        name_class.unwrap_or_default()
-    );
+    let mut outer_classes = vec!["prim-code-a"];
+    let mut inner_classes = vec!["prim-code", "code-font", "function", "stack"];
+    if let Some(pride_flag) = pride_flag_class(con.name) {
+        outer_classes.push("code-background");
+        inner_classes.extend(["pride-flag", pride_flag]);
+    }
     view! {
-        <a href={format!("/docs/constants#{}", con.name)} class=outer_class>
+        <a href={format!("/docs/constants#{}", con.name)} class=outer_classes.join(" ")>
             <code
                 id={con.name}
-                class=inner_class
+                class=inner_classes.join(" ")
                 data-title={ con.doc().lines().next().unwrap_or_default().to_string() }
             >{ con.name }</code>
         </a>

@@ -532,120 +532,9 @@ fn build_code_lines(code: &str, hidden: &str) -> CodeLines {
 }
 
 pub fn gen_code_view(code: &str, hidden: &str) -> AnyView {
-    fn pair_aliases() -> HashMap<(Primitive, Primitive), &'static str> {
-        use Primitive::*;
-        [
-            (
-                (Un, Select),
-                "unselect: Enumerate the length of an array, preserving the array",
-            ),
-            (
-                (Un, Pick),
-                "unpick: Enumerate the shape of an array, preserving the array",
-            ),
-            (
-                (Un, Orient),
-                "unorient: Enumerate the rank of an array, preserving the array",
-            ),
-            ((Un, Where), "unwhere: Convert lists of indices into a mask"),
-            (
-                (Un, Shape),
-                "unshape: Create an array of incrementing indices with the given shape",
-            ),
-            ((Un, Sin), "unsine: Get the arcsine of a number"),
-            (
-                (Un, Atan),
-                "unatangent: Get the sine and cosine of a number",
-            ),
-            (
-                (Un, Complex),
-                "uncomplex: Get the real part and imaginary part of a number",
-            ),
-            ((Un, Parse), "unparse: Format a number as a string"),
-            ((Un, Sqrt), "unsqrt: Square a number"),
-            ((Un, Fix), "unfix: Remove a length-1 axis from an array"),
-            ((Un, Sort), "unsort: Shuffle an array"),
-            ((Un, Couple), "uncouple: Split an array into its two rows"),
-            ((Un, Bits), "unbits: Decode an array from bits (LSB-first)"),
-            ((Un, Utf8), "unutf₈: Convert UTF-8 bytes to a string"),
-            ((Un, Csv), "uncsv: Decode a CSV string to an array"),
-            (
-                (Un, Transpose),
-                "untranspose: Bring the last axis of an array to the front",
-            ),
-            ((Un, Box), "unbox: Get the array out of a box"),
-            (
-                (Un, Join),
-                "unjoin: Split an array into its first row and the rest",
-            ),
-            (
-                (Un, Keep),
-                "unkeep: Deduplicate adjacent rows and get the duplicate counts",
-            ),
-            ((Un, By), "unby: Set a property given by a function"),
-            (
-                (Un, Validate),
-                "unvalidate: Get the array's type specification, preserving the array",
-            ),
-            ((Anti, Drop), "antidrop: Pad an array"),
-            ((Anti, Pow), "antipower: Get the nth root of a number"),
-            (
-                (Anti, Select),
-                "antiselect: Puts rows into the corresponding indices",
-            ),
-            (
-                (Anti, Pick),
-                "antipick: Puts elements into the corresponding indices",
-            ),
-            (
-                (Anti, Repeat),
-                "antirepeat: Repeat a function's inverse a number of times",
-            ),
-            (
-                (Anti, Orient),
-                "antiorient: Reorder axes by specifying where to send them",
-            ),
-            (
-                (Anti, Join),
-                "antijoin: Trim one array from the start of another",
-            ),
-        ]
-        .into()
-    }
-
-    thread_local! {
-        static PAIR_ALIASES: HashMap<(Primitive, Primitive), &'static str> = pair_aliases();
-    }
-
-    fn add_prim_view(
-        prim: Primitive,
-        text: String,
-        title: String,
-        color_class: &str,
-        frag_views: &mut Vec<AnyView>,
-    ) {
-        let class = format!("code-span code-underline {color_class}");
-        let onmouseover = move |event: web_sys::MouseEvent| update_ctrl(&event);
-        let onclick = move |event: web_sys::MouseEvent| {
-            if os_ctrl(&event) {
-                window()
-                    .open_with_url_and_target(&format!("/docs/{}", prim.name()), "_blank")
-                    .unwrap();
-            }
-        };
-        let view = view! {
-            <span class={class.clone()} data-title=title on:mouseover=onmouseover on:click=onclick>
-                <span class=class.clone() inert=true>{text}</span>
-            </span>
-        }
-        .into_any();
-        frag_views.push(view);
-    }
-
     // logging::log!("gen_code_view({code:?})");
     let CodeLines { frags } = build_code_lines(code, hidden);
     let mut line_views = Vec::new();
-    let gayness = get_gayness();
     for line in frags {
         if line.is_empty() {
             line_views.push(
@@ -682,393 +571,385 @@ pub fn gen_code_view(code: &str, hidden: &str) -> AnyView {
                 ),
                 CodeFragment::Br => frag_views.push(view! { <br /> }.into_any()),
                 CodeFragment::Span(text, kind) => {
-                    let color_class = match &kind {
-                        SpanKind::Primitive(prim, subscript) => {
-                            prim_sig_class(*prim, subscript.as_ref())
-                        }
-                        SpanKind::PrimArgs(_) => module_class(),
-                        SpanKind::Obverse(_) => prim_sig_class(Primitive::Obverse, None),
-                        SpanKind::Number | SpanKind::Subscript(None, _) => number_class(),
-                        SpanKind::String | SpanKind::ImportSrc(_) => string_class(),
-                        SpanKind::Comment | SpanKind::OutputComment | SpanKind::TypeSigComment => {
-                            comment_class()
-                        }
-                        SpanKind::Strand => "strand-span",
-                        SpanKind::Subscript(Some(prim), n) => prim_sig_class(*prim, n.as_ref()),
-                        SpanKind::MacroDelim(margs) => modifier_class(*margs),
-                        SpanKind::Bracket(depth) | SpanKind::FuncDelim(.., depth)
-                            if get_color_brackets() =>
-                        {
-                            match *depth % 3 {
-                                0 => "bracket-1",
-                                1 => "bracket-2",
-                                2 => "bracket-3",
-                                _ => unreachable!(),
-                            }
-                        }
-                        _ => "",
-                    };
-                    match kind {
-                        SpanKind::Primitive(Primitive::On, _)
-                            if at_least_a_little_gay()
-                                && frags.peek().is_some_and(|frag| {
-                                    matches!(
-                                        frag,
-                                        CodeFragment::Span(
-                                            _,
-                                            SpanKind::Primitive(Primitive::By, _)
-                                        )
-                                    )
-                                }) =>
-                        {
-                            let Some(CodeFragment::Span(next_text, _)) = frags.next() else {
-                                unreachable!()
-                            };
-                            let title = format!(
-                                "{}{}: Call a function keeping its first and last \
-                                arguments on either side of the outputs",
-                                Primitive::On.name(),
-                                Primitive::By.name()
-                            );
-                            let class = format!(
-                                "code-span code-underline {}",
-                                match gayness {
-                                    Gayness::None => "monadic-modifier",
-                                    Gayness::Gray => "",
-                                    _ => code_font!("nb2 text-gradient"),
-                                }
-                            );
-                            let onmouseover = move |event: web_sys::MouseEvent| update_ctrl(&event);
-                            let onclick = move |event: web_sys::MouseEvent| {
-                                if os_ctrl(&event) {
-                                    window()
-                                        .open_with_url_and_target(
-                                            "/tutorial/Basic Data Manipulation and Formatting#on",
-                                            "_blank",
-                                        )
-                                        .unwrap();
-                                }
-                            };
-                            let text = format!("{text}{next_text}");
-                            let view = view! {
-                                <span
-                                    class=class
-                                    data-title=title
-                                    on:mouseover=onmouseover
-                                    on:click=onclick
-                                >
-                                    {text}
-                                </span>
-                            }
-                            .into_any();
-                            frag_views.push(view)
-                        }
-                        SpanKind::Primitive(prim, _)
-                            if frags.peek().is_some_and(|frag| {
-                                matches!(frag, CodeFragment::Span(_, SpanKind::Primitive(next, _))
-                                    if PAIR_ALIASES.with(|map| map.contains_key(&(prim, *next))))
-                            }) =>
-                        {
-                            let Some(CodeFragment::Span(
-                                next_text,
-                                SpanKind::Primitive(next_prim, next_sig),
-                            )) = frags.next()
-                            else {
-                                unreachable!()
-                            };
-                            let next_color_class = prim_sig_class(next_prim, next_sig.as_ref());
-                            let title =
-                                PAIR_ALIASES.with(|map| *map.get(&(prim, next_prim)).unwrap());
-                            let title = format!("(compound) {title}");
-                            for (prim, text, color_class) in [
-                                (prim, text, color_class),
-                                (next_prim, next_text, next_color_class),
-                            ] {
-                                add_prim_view(
-                                    prim,
-                                    text,
-                                    title.clone(),
-                                    color_class,
-                                    &mut frag_views,
-                                );
-                            }
-                        }
-                        SpanKind::Primitive(prim, _) | SpanKind::PrimArgs(prim) => {
-                            let name = prim.name();
-                            let mut title =
-                                format!("{}: {}", name, PrimDoc::from(prim).short_text());
-                            if let Some(ascii) = prim.ascii() {
-                                title = format!("({ascii}) {title}");
-                            }
-                            add_prim_view(prim, text, title, color_class, &mut frag_views);
-                        }
-                        SpanKind::Obverse(set_inverses) => {
-                            let prim = Primitive::Obverse;
-                            let name = prim.name();
-                            let mut title =
-                                format!("{}: {}", name, PrimDoc::from(prim).short_text());
-                            if !set_inverses.is_empty() {
-                                title.push('\n');
-                                title.push_str(&set_inverses.to_string());
-                            }
-                            add_prim_view(prim, text, title, color_class, &mut frag_views);
-                        }
-                        SpanKind::String | SpanKind::ImportSrc(ImportSrc::File(_)) => {
-                            let class = format!("code-span {color_class}");
-                            if text == "@ " {
-                                let space_class =
-                                    format!("code-span space-character {color_class}");
-                                frag_views.push(
-                                    view! {
-                                        <span class=class data-title="space character">
-                                            @
-                                        </span>
-                                        <span class=space_class data-title="space character">
-                                            " "
-                                        </span>
-                                    }
-                                    .into_any(),
-                                )
-                            } else {
-                                let title = if text.starts_with('@') {
-                                    "character"
-                                } else {
-                                    "string"
-                                };
-                                frag_views.push(
-                                    view! {
-                                        <span class=class data-title=title>
-                                            <span inert=true>{text}</span>
-                                        </span>
-                                    }
-                                    .into_any(),
-                                )
-                            }
-                        }
-                        SpanKind::ImportSrc(ImportSrc::Git(path)) => {
-                            let title = "Git module path (Ctrl+Click to open)";
-                            let class = format!("code-span code-underline {color_class}");
-                            let onmouseover = move |event: web_sys::MouseEvent| update_ctrl(&event);
-                            let onclick = move |event: web_sys::MouseEvent| {
-                                if os_ctrl(&event) {
-                                    window().open_with_url_and_target(&path, "_blank").unwrap();
-                                }
-                            };
-                            let view = view! {
-                                <span
-                                    class=class
-                                    data-title=title
-                                    on:mouseover=onmouseover
-                                    on:click=onclick
-                                >
-                                    <span inert=true>{text}</span>
-                                </span>
-                            }
-                            .into_any();
-                            frag_views.push(view);
-                        }
-                        SpanKind::Signature => {
-                            let class = format!("code-span {color_class}");
-                            let title = format!("{kind:?}").to_lowercase();
-                            frag_views.push(
-                                view! {
-                                    <span class=class data-title=title>
-                                        {text}
-                                    </span>
-                                }
-                                .into_any(),
-                            )
-                        }
-                        SpanKind::Placeholder(_) => {
-                            let class = format!("code-span {color_class}");
-                            let title = "placeholder";
-                            frag_views.push(
-                                view! {
-                                    <span class=class data-title=title>
-                                        {text}
-                                    </span>
-                                }
-                                .into_any(),
-                            )
-                        }
-                        SpanKind::Label => {
-                            let label = text.trim_start_matches('$');
-                            let mut components = [0f32; 3];
-                            const MIN: f32 = 0.2;
-                            const MAX: f32 = 0.8;
-                            let first = label.bytes().next();
-                            for (i, c) in label.bytes().map(|c| c.to_ascii_lowercase()).enumerate()
-                            {
-                                let j = (i + first.unwrap().to_ascii_lowercase() as usize) % 3;
-                                let mul = 1.0 - (i / 3 % 3) as f32 * 0.333;
-                                let t = mul * (c.saturating_sub(b'a') as f32 % 26.0 / 26.0);
-                                let target = MIN + (MAX - MIN) * t;
-                                components[j] = components[j].max(target);
-                            }
-                            // Normalize to a pastel color
-                            for c in &mut components {
-                                *c = (*c).mul_add(0.5, 0.5);
-                            }
-                            let components = components.map(|c| (c * 255.0).round() as u8);
-                            let style = format!(
-                                "color: rgb({}, {}, {})",
-                                components[0], components[1], components[2]
-                            );
-                            frag_views.push(
-                                view! {
-                                    <span class="code-span" style=style data-title="label">
-                                        <span inert=true>{text}</span>
-                                    </span>
-                                }
-                                .into_any(),
-                            )
-                        }
-                        SpanKind::FuncDelim(sig, set_inverses, _) => {
-                            let class = format!("code-span {color_class}");
-                            let mut title = sig.to_string();
-                            if !set_inverses.is_empty() {
-                                title.push('\n');
-                                title.push_str(&set_inverses.to_string());
-                            }
-                            frag_views.push(
-                                view! {
-                                    <span class=class data-title=title>
-                                        {text}
-                                    </span>
-                                }
-                                .into_any(),
-                            )
-                        }
-                        SpanKind::Subscript(prim, _) => {
-                            let class = format!("code-span {color_class}");
-                            let title = if let Some(prim) = prim {
-                                format!("subscript for {}", prim.format())
-                            } else {
-                                "subscript".into()
-                            };
-                            frag_views.push(
-                                view! {
-                                    <span class=class data-title=title>
-                                        {text}
-                                    </span>
-                                }
-                                .into_any(),
-                            )
-                        }
-                        SpanKind::Ident {
-                            docs: Some(docs), ..
-                        } => {
-                            let mut title = String::new();
-                            match &docs.kind {
-                                BindingDocsKind::Function { sig, .. } => {
-                                    title.push_str(&sig.to_string())
-                                }
-                                BindingDocsKind::Constant(Some(value)) => {
-                                    title.push_str(&value.shape_string())
-                                }
-                                _ => (),
-                            }
-
-                            let private = if docs.is_public
-                                || matches!(docs.kind, BindingDocsKind::Module { .. })
-                            {
-                                ""
-                            } else {
-                                if !title.is_empty() {
-                                    title.push(' ');
-                                }
-                                title.push_str("(private) ");
-                                "private-binding"
-                            };
-                            if let Some(escape) = &docs.escape {
-                                title.push('\n');
-                                title.push_str(escape);
-                                if docs.meta.comment.is_some() {
-                                    title.push('\n');
-                                }
-                            }
-                            if let Some(comment) = &docs.meta.comment {
-                                if !title.is_empty() && !title.ends_with('\n') {
-                                    if comment.text.contains('\n') && comment.sig.is_none() {
-                                        title.push('\n');
-                                    } else {
-                                        title.push(' ');
-                                    }
-                                }
-                                if let Some(sig) = &comment.sig {
-                                    match sig {
-                                        Ok(sig) => title.push_str(&sig.to_string()),
-                                        Err(e) => title.push_str(&e.original),
-                                    }
-                                    title.push('\n');
-                                }
-                                title.push_str(&comment.text.replace("\n\n\n", "\n"));
-                            } else {
-                                match docs.kind {
-                                    BindingDocsKind::Constant(None) => title.push_str("constant"),
-                                    BindingDocsKind::Module { .. } => title.push_str("module"),
-                                    BindingDocsKind::Modifier(_) => title.push_str("macro"),
-                                    BindingDocsKind::Error => title.push_str("error"),
-                                    _ => {}
-                                }
-                            }
-                            if (docs.meta.comment.as_ref()).is_none_or(|com| com.sig.is_none())
-                                && let Some((args, outputs)) = &docs.meta.types
-                                && !(args.is_empty() && outputs.is_empty())
-                            {
-                                if !title.ends_with('\n') {
-                                    title.push('\n');
-                                }
-                                for tv in outputs {
-                                    title.push_str(&format!("{} ", tv.clone().ty()));
-                                }
-                                title.push('?');
-                                for tv in args {
-                                    title.push_str(&format!(" {}", tv.clone().ty()));
-                                }
-                            }
-                            if let Some(counts) = &docs.meta.counts {
-                                title.push('\n');
-                                title.push_str(&counts.to_string());
-                            }
-                            let class =
-                                format!("code-span {} {}", binding_class(&text, &docs), private);
-                            let style = binding_style(&docs);
-                            frag_views.push(
-                                view! {
-                                    <span class=class style=style data-title=title>
-                                        <span inert=true>{text}</span>
-                                    </span>
-                                }
-                                .into_any(),
-                            )
-                        }
-                        SpanKind::LexOrder => {
-                            let class = format!("code-span {color_class}");
-                            let title = "lexical order";
-                            frag_views.push(
-                                view! {
-                                    <span class=class data-title=title>
-                                        {text}
-                                    </span>
-                                }
-                                .into_any(),
-                            )
-                        }
-                        _ => {
-                            let class = format!("code-span {color_class}");
-                            frag_views.push(
-                                view! { <span class=class.clone() inert=true>{text}</span> }
-                                    .into_any(),
-                            )
-                        }
-                    }
+                    gen_code_span(text, kind, &mut frags, &mut frag_views)
                 }
             }
         }
         line_views.push(view! { <div class="code-line">{frag_views}</div> }.into_any())
     }
     line_views.into_any()
+}
+
+fn gen_code_span(
+    text: String,
+    kind: SpanKind,
+    frags: &mut std::iter::Peekable<std::vec::IntoIter<CodeFragment>>,
+    frag_views: &mut Vec<AnyView>,
+) {
+    thread_local! {
+        static PAIR_ALIASES: HashMap<(Primitive, Primitive), &'static str> = {
+            use Primitive::*;
+            #[rustfmt::skip]
+            let un = [
+                (Select, "unselect: Enumerate the length of an array, preserving the array"),
+                (Pick, "unpick: Enumerate the shape of an array, preserving the array"),
+                (Orient, "unorient: Enumerate the rank of an array, preserving the array"),
+                (Where, "unwhere: Convert lists of indices into a mask"),
+                (Shape, "unshape: Create an array of incrementing indices with the given shape"),
+                (Sin, "unsine: Get the arcsine of a number"),
+                (Atan, "unatangent: Get the sine and cosine of a number"),
+                (Complex, "uncomplex: Get the real part and imaginary part of a number"),
+                (Parse, "unparse: Format a number as a string"),
+                (Sqrt, "unsqrt: Square a number"),
+                (Fix, "unfix: Remove a length-1 axis from an array"),
+                (Sort, "unsort: Shuffle an array"),
+                (Couple, "uncouple: Split an array into its two rows"),
+                (Bits, "unbits: Decode an array from bits (LSB-first)"),
+                (Utf8, "unutf₈: Convert UTF-8 bytes to a string"),
+                (Csv, "uncsv: Decode a CSV string to an array"),
+                (Transpose, "untranspose: Bring the last axis of an array to the front"),
+                (Box, "unbox: Get the array out of a box"),
+                (Join, "unjoin: Split an array into its first row and the rest"),
+                (Keep, "unkeep: Deduplicate adjacent rows and get the duplicate counts"),
+                (By, "unby: Set a property given by a function"),
+                (Validate, "unvalidate: Get the array's type specification, preserving the array"),
+            ];
+            let un = un.map(|(prim, desc)| ((Primitive::Un, prim), desc));
+            #[rustfmt::skip]
+            let anti = [
+                (Pow, "antipower: Get the nth root of a number"),
+                (Select, "antiselect: Puts rows into the corresponding indices"),
+                (Pick, "antipick: Puts elements into the corresponding indices"),
+                (Repeat, "antirepeat: Repeat a function's inverse a number of times"),
+                (Orient, "antiorient: Reorder axes by specifying where to send them"),
+                (Join, "antijoin: Trim one array from the start of another"),
+            ];
+            let anti = anti.map(|(prim, desc)| ((Primitive::Anti, prim), desc));
+            un.into_iter().chain(anti).collect()
+        };
+    }
+
+    macro_rules! push_view {
+        ($($tt:tt)*) => {{
+            let view = view! { $($tt)* };
+            frag_views.push(view.into_any());
+        }}
+    }
+
+    let mut add_prim_view = |prim: Primitive, text: String, title: String, color_class: &str| {
+        let class = format!("code-span code-underline {color_class}");
+        let onmouseover = move |event: web_sys::MouseEvent| update_ctrl(&event);
+        let onclick = move |event: web_sys::MouseEvent| {
+            if os_ctrl(&event) {
+                window()
+                    .open_with_url_and_target(&format!("/docs/{}", prim.name()), "_blank")
+                    .unwrap();
+            }
+        };
+        push_view! {
+            <span class={class.clone()} data-title=title on:mouseover=onmouseover on:click=onclick>
+                <span class=class.clone() inert=true>{text}</span>
+            </span>
+        }
+    };
+
+    let gayness = get_gayness();
+
+    let color_class = match &kind {
+        SpanKind::Primitive(prim, subscript) => prim_sig_class(*prim, subscript.as_ref()),
+        SpanKind::PrimArgs(_) => module_class(),
+        SpanKind::Obverse(_) => prim_sig_class(Primitive::Obverse, None),
+        SpanKind::Number | SpanKind::Subscript(None, _) => number_class(),
+        SpanKind::String | SpanKind::ImportSrc(_) => string_class(),
+        SpanKind::Comment | SpanKind::OutputComment | SpanKind::TypeSigComment => comment_class(),
+        SpanKind::Strand => "strand-span",
+        SpanKind::Subscript(Some(prim), n) => prim_sig_class(*prim, n.as_ref()),
+        SpanKind::MacroDelim(margs) => modifier_class(*margs),
+        SpanKind::Bracket(depth) | SpanKind::FuncDelim(.., depth) if get_color_brackets() => {
+            match *depth % 3 {
+                0 => "bracket-1",
+                1 => "bracket-2",
+                2 => "bracket-3",
+                _ => unreachable!(),
+            }
+        }
+        _ => "",
+    };
+    match kind {
+        SpanKind::Primitive(Primitive::On, _)
+            if at_least_a_little_gay()
+                && frags.peek().is_some_and(|frag| {
+                    matches!(
+                        frag,
+                        CodeFragment::Span(_, SpanKind::Primitive(Primitive::By, _))
+                    )
+                }) =>
+        {
+            let Some(CodeFragment::Span(next_text, _)) = frags.next() else {
+                unreachable!()
+            };
+            let title = format!(
+                "{}{}: Call a function keeping its first and last \
+                                arguments on either side of the outputs",
+                Primitive::On.name(),
+                Primitive::By.name()
+            );
+            let class = format!(
+                "code-span code-underline {}",
+                match gayness {
+                    Gayness::None => "monadic-modifier",
+                    Gayness::Gray => "",
+                    _ => code_font!("nb2 text-gradient"),
+                }
+            );
+            let onmouseover = move |event: web_sys::MouseEvent| update_ctrl(&event);
+            let onclick = move |event: web_sys::MouseEvent| {
+                if os_ctrl(&event) {
+                    window()
+                        .open_with_url_and_target(
+                            "/tutorial/Basic Data Manipulation and Formatting#on",
+                            "_blank",
+                        )
+                        .unwrap();
+                }
+            };
+            let text = format!("{text}{next_text}");
+            push_view! {
+                <span
+                    class=class
+                    data-title=title
+                    on:mouseover=onmouseover
+                    on:click=onclick
+                >
+                    {text}
+                </span>
+            }
+        }
+        SpanKind::Primitive(prim, _)
+            if frags.peek().is_some_and(|frag| {
+                matches!(frag, CodeFragment::Span(_, SpanKind::Primitive(next, _))
+                                    if PAIR_ALIASES.with(|map| map.contains_key(&(prim, *next))))
+            }) =>
+        {
+            let Some(CodeFragment::Span(next_text, SpanKind::Primitive(next_prim, next_sig))) =
+                frags.next()
+            else {
+                unreachable!()
+            };
+            let next_color_class = prim_sig_class(next_prim, next_sig.as_ref());
+            let title = PAIR_ALIASES.with(|map| *map.get(&(prim, next_prim)).unwrap());
+            let title = format!("(compound) {title}");
+            for (prim, text, color_class) in [
+                (prim, text, color_class),
+                (next_prim, next_text, next_color_class),
+            ] {
+                add_prim_view(prim, text, title.clone(), color_class);
+            }
+        }
+        SpanKind::Primitive(prim, _) | SpanKind::PrimArgs(prim) => {
+            let name = prim.name();
+            let mut title = format!("{}: {}", name, PrimDoc::from(prim).short_text());
+            if let Some(ascii) = prim.ascii() {
+                title = format!("({ascii}) {title}");
+            }
+            add_prim_view(prim, text, title, color_class);
+        }
+        SpanKind::Obverse(set_inverses) => {
+            let prim = Primitive::Obverse;
+            let name = prim.name();
+            let mut title = format!("{}: {}", name, PrimDoc::from(prim).short_text());
+            if !set_inverses.is_empty() {
+                title.push('\n');
+                title.push_str(&set_inverses.to_string());
+            }
+            add_prim_view(prim, text, title, color_class);
+        }
+        SpanKind::String | SpanKind::ImportSrc(ImportSrc::File(_)) => {
+            let class = format!("code-span {color_class}");
+            if text == "@ " {
+                let space_class = format!("code-span space-character {color_class}");
+                push_view! {
+                    <span class=class data-title="space character">
+                        @
+                    </span>
+                    <span class=space_class data-title="space character">
+                        " "
+                    </span>
+                }
+            } else {
+                let title = if text.starts_with('@') {
+                    "character"
+                } else {
+                    "string"
+                };
+                push_view! {
+                    <span class=class data-title=title>
+                        <span inert=true>{text}</span>
+                    </span>
+                }
+            }
+        }
+        SpanKind::ImportSrc(ImportSrc::Git(path)) => {
+            let title = "Git module path (Ctrl+Click to open)";
+            let class = format!("code-span code-underline {color_class}");
+            let onmouseover = move |event: web_sys::MouseEvent| update_ctrl(&event);
+            let onclick = move |event: web_sys::MouseEvent| {
+                if os_ctrl(&event) {
+                    window().open_with_url_and_target(&path, "_blank").unwrap();
+                }
+            };
+            push_view! {
+                <span
+                    class=class
+                    data-title=title
+                    on:mouseover=onmouseover
+                    on:click=onclick
+                >
+                    <span inert=true>{text}</span>
+                </span>
+            }
+        }
+        SpanKind::Signature => {
+            let class = format!("code-span {color_class}");
+            let title = format!("{kind:?}").to_lowercase();
+            push_view! { <span class=class data-title=title>{text}</span> }
+        }
+        SpanKind::Placeholder(_) => {
+            let class = format!("code-span {color_class}");
+            let title = "placeholder";
+            push_view! { <span class=class data-title=title>{text}</span> }
+        }
+        SpanKind::Label => {
+            let label = text.trim_start_matches('$');
+            let mut components = [0f32; 3];
+            const MIN: f32 = 0.2;
+            const MAX: f32 = 0.8;
+            let first = label.bytes().next();
+            for (i, c) in label.bytes().map(|c| c.to_ascii_lowercase()).enumerate() {
+                let j = (i + first.unwrap().to_ascii_lowercase() as usize) % 3;
+                let mul = 1.0 - (i / 3 % 3) as f32 * 0.333;
+                let t = mul * (c.saturating_sub(b'a') as f32 % 26.0 / 26.0);
+                let target = MIN + (MAX - MIN) * t;
+                components[j] = components[j].max(target);
+            }
+            // Normalize to a pastel color
+            for c in &mut components {
+                *c = (*c).mul_add(0.5, 0.5);
+            }
+            let [r, g, b] = components.map(|c| (c * 255.0).round() as u8);
+            let style = format!("color: rgb({r}, {g}, {b})");
+            push_view! {
+                <span class="code-span" style=style data-title="label">
+                    <span inert=true>{text}</span>
+                </span>
+            }
+        }
+        SpanKind::FuncDelim(sig, set_inverses, _) => {
+            let class = format!("code-span {color_class}");
+            let mut title = sig.to_string();
+            if !set_inverses.is_empty() {
+                title.push('\n');
+                title.push_str(&set_inverses.to_string());
+            }
+            push_view! { <span class=class data-title=title>{text}</span> }
+        }
+        SpanKind::Subscript(prim, _) => {
+            let class = format!("code-span {color_class}");
+            let title = if let Some(prim) = prim {
+                format!("subscript for {}", prim.format())
+            } else {
+                "subscript".into()
+            };
+            push_view! { <span class=class data-title=title>{text}</span> }
+        }
+        SpanKind::Ident {
+            docs: Some(docs), ..
+        } => {
+            let mut title = String::new();
+            match &docs.kind {
+                BindingDocsKind::Function { sig, .. } => title.push_str(&sig.to_string()),
+                BindingDocsKind::Constant(Some(value)) => title.push_str(&value.shape_string()),
+                _ => (),
+            }
+
+            let private = if docs.is_public || matches!(docs.kind, BindingDocsKind::Module { .. }) {
+                ""
+            } else {
+                if !title.is_empty() {
+                    title.push(' ');
+                }
+                title.push_str("(private) ");
+                "private-binding"
+            };
+            if let Some(escape) = &docs.escape {
+                title.push('\n');
+                title.push_str(escape);
+                if docs.meta.comment.is_some() {
+                    title.push('\n');
+                }
+            }
+            if let Some(comment) = &docs.meta.comment {
+                if !title.is_empty() && !title.ends_with('\n') {
+                    if comment.text.contains('\n') && comment.sig.is_none() {
+                        title.push('\n');
+                    } else {
+                        title.push(' ');
+                    }
+                }
+                if let Some(sig) = &comment.sig {
+                    match sig {
+                        Ok(sig) => title.push_str(&sig.to_string()),
+                        Err(e) => title.push_str(&e.original),
+                    }
+                    title.push('\n');
+                }
+                title.push_str(&comment.text.replace("\n\n\n", "\n"));
+            } else {
+                match docs.kind {
+                    BindingDocsKind::Constant(None) => title.push_str("constant"),
+                    BindingDocsKind::Module { .. } => title.push_str("module"),
+                    BindingDocsKind::Modifier(_) => title.push_str("macro"),
+                    BindingDocsKind::Error => title.push_str("error"),
+                    _ => {}
+                }
+            }
+            if (docs.meta.comment.as_ref()).is_none_or(|com| com.sig.is_none())
+                && let Some((args, outputs)) = &docs.meta.types
+                && !(args.is_empty() && outputs.is_empty())
+            {
+                if !title.ends_with('\n') {
+                    title.push('\n');
+                }
+                for tv in outputs {
+                    title.push_str(&format!("{} ", tv.clone().ty()));
+                }
+                title.push('?');
+                for tv in args {
+                    title.push_str(&format!(" {}", tv.clone().ty()));
+                }
+            }
+            if let Some(counts) = &docs.meta.counts {
+                title.push('\n');
+                title.push_str(&counts.to_string());
+            }
+            let class = format!("code-span {} {}", binding_class(&text, &docs), private);
+            let style = binding_style(&docs);
+            push_view! {
+                <span class=class style=style data-title=title>
+                    <span inert=true>{text}</span>
+                </span>
+            }
+        }
+        SpanKind::LexOrder => {
+            let class = format!("code-span {color_class}");
+            let title = "lexical order";
+            push_view! { <span class=class data-title=title> {text} </span> }
+        }
+        _ => {
+            let class = format!("code-span {color_class}");
+            push_view! { <span class=class inert=true>{text}</span> }
+        }
+    }
 }
 
 fn init_rt(settings: &worker::Settings) -> Uiua {

@@ -1528,6 +1528,7 @@ pub fn get_color_brackets() -> bool {
 }
 pub fn set_color_brackets(rtl: bool) {
     set_local_var("color-brackets", rtl);
+    update_style();
 }
 
 thread_local! {
@@ -1666,7 +1667,7 @@ pub fn get_gayness() -> Gayness {
 }
 pub fn set_gayness(gayness: Gayness) {
     set_local_var("gayness", gayness.str());
-    _ = window().location().reload();
+    update_style();
 }
 
 pub fn get_rgb_bindings() -> bool {
@@ -1709,6 +1710,20 @@ fn update_style() {
         .format-button {{ display: {run_on_format}; }}",
     ));
     document().head().unwrap().append_child(&new_style).unwrap();
+
+    let color_brackets = get_color_brackets();
+    let syntax_classes = match get_gayness() {
+        Gayness::Gray => "",
+        Gayness::None => "syntax-color",
+        Gayness::Ally => "syntax-color syntax-ally",
+        Gayness::VeryGay => "syntax-color syntax-ally syntax-gay",
+    };
+
+    let class_list = document().body().unwrap().class_list();
+    class_list.set_value(syntax_classes);
+    if color_brackets {
+        class_list.add_1("syntax-color-brackets").unwrap();
+    }
 }
 
 pub fn derive_title(input: &str) -> &str {

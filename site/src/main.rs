@@ -22,9 +22,8 @@ use uiua::{ConstantDef, Primitive, SysOp, now};
 use uiua_editor::{
     Editor, EditorMode, Prim, editor_shortcuts, lang, pride_flag_class,
     utils::{
-        ChallengeDef, Gayness, at_least_a_little_gay, get_april_fools_setting,
-        get_april_fools_time, get_color_brackets, get_gayness, its_called_weewuh, on_mac,
-        set_april_fools, very_gay,
+        ChallengeDef, get_april_fools_setting, get_april_fools_time, its_called_weewuh, on_mac,
+        set_april_fools,
     },
 };
 use wasm_bindgen::JsCast;
@@ -143,12 +142,7 @@ pub fn Site() -> impl IntoView {
                 <Route path=path!("embedpad") view=EmbedPad/>
                 <Route path=path!("embed") view=Embed/>
                 <ParentRoute path=path!("") view=move || view! {
-                    <main
-                        class:syntax-color=|| get_gayness() != Gayness::Gray
-                        class:syntax-ally=|| at_least_a_little_gay()
-                        class:syntax-gay=|| very_gay()
-                        class:syntax-color-brackets=|| get_color_brackets()
-                    >
+                    <main>
                         <div id="top">
                             <div id="header">
                                 <div id="header-left">

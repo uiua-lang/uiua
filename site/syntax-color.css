@@ -4,14 +4,14 @@
  */
 @layer gray, color, gay, ally;
 
-main.syntax-ally .primitive:is(
+body.syntax-ally .primitive:is(
     .transpose,
     .both,
     .couple:not(.dyadic, .triadic),
     .on:has(+ .by),
     .on + .by
 ),
-main.syntax-gay .code-font:not(.function.stack):is(
+body.syntax-gay .code-font:not(.function.stack):is(
     .monadic,
     .dyadic,
     .couple.triadic,
@@ -87,9 +87,10 @@ main.syntax-gay .code-font:not(.function.stack):is(
         &.private-binding {
             opacity: 0.6;
         }
-        &.value-hint {
-            color: #8888;
-        }
+    }
+
+    .value-hint {
+        color: #8888;
     }
 
     .line-numbers {
@@ -98,7 +99,7 @@ main.syntax-gay .code-font:not(.function.stack):is(
 }
 
 @layer color {
-    main.syntax-color .code-font {
+    body.syntax-color .code-font {
         &.function {
             &.noadic { color: #ed5e6a; }
             &.monadic { color: #95d16a; }
@@ -130,7 +131,7 @@ main.syntax-gay .code-font:not(.function.stack):is(
         }
     }
 
-    main.syntax-color.syntax-color-brackets .code-font.bracket {
+    body.syntax-color.syntax-color-brackets .code-font.bracket {
         &.depth-1 { color: light-dark(#055, #bff); }
         &.depth-2 { color: light-dark(#505, #fbf); }
         &.depth-3 { color: light-dark(#550, #ffb); }
@@ -138,7 +139,7 @@ main.syntax-gay .code-font:not(.function.stack):is(
 }
 
 @layer ally {
-    main.syntax-ally .code-font {
+    body.syntax-ally .code-font {
         &.transpose {
             background-image: var(--flag-trans);
             --stroke-dark: transparent;
@@ -201,7 +202,7 @@ main.syntax-gay .code-font:not(.function.stack):is(
 }
 
 @layer gay {
-    main.syntax-gay .code-font {
+    body.syntax-gay .code-font {
         &.function {
             &.monadic {
                 background-image: var(--flag-ace-monadic);

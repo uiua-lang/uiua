@@ -548,7 +548,7 @@ pub fn gen_code_view(code: &str, hidden: &str) -> AnyView {
             continue;
         }
         let mut frag_views = Vec::new();
-        let mut frags = line.into_iter().peekable();
+        let mut frags = line.into_iter();
         while let Some(frag) = frags.next() {
             match frag {
                 CodeFragment::Unspanned(s) => {
@@ -583,7 +583,7 @@ pub fn gen_code_view(code: &str, hidden: &str) -> AnyView {
 fn gen_code_span(
     text: String,
     kind: SpanKind,
-    frags: &mut std::iter::Peekable<std::vec::IntoIter<CodeFragment>>,
+    frags: &mut std::vec::IntoIter<CodeFragment>,
     frag_views: &mut Vec<AnyView>,
 ) {
     thread_local! {
@@ -591,38 +591,38 @@ fn gen_code_span(
             use Primitive::*;
             #[rustfmt::skip]
             let un = [
-                (Select, "unselect: Enumerate the length of an array, preserving the array"),
-                (Pick, "unpick: Enumerate the shape of an array, preserving the array"),
-                (Orient, "unorient: Enumerate the rank of an array, preserving the array"),
-                (Where, "unwhere: Convert lists of indices into a mask"),
-                (Shape, "unshape: Create an array of incrementing indices with the given shape"),
-                (Sin, "unsine: Get the arcsine of a number"),
-                (Atan, "unatangent: Get the sine and cosine of a number"),
-                (Complex, "uncomplex: Get the real part and imaginary part of a number"),
-                (Parse, "unparse: Format a number as a string"),
-                (Sqrt, "unsqrt: Square a number"),
-                (Fix, "unfix: Remove a length-1 axis from an array"),
-                (Sort, "unsort: Shuffle an array"),
-                (Couple, "uncouple: Split an array into its two rows"),
-                (Bits, "unbits: Decode an array from bits (LSB-first)"),
-                (Utf8, "unutf₈: Convert UTF-8 bytes to a string"),
-                (Csv, "uncsv: Decode a CSV string to an array"),
-                (Transpose, "untranspose: Bring the last axis of an array to the front"),
-                (Box, "unbox: Get the array out of a box"),
-                (Join, "unjoin: Split an array into its first row and the rest"),
-                (Keep, "unkeep: Deduplicate adjacent rows and get the duplicate counts"),
-                (By, "unby: Set a property given by a function"),
-                (Validate, "unvalidate: Get the array's type specification, preserving the array"),
+                (Select, "Enumerate the length of an array, preserving the array"),
+                (Pick, "Enumerate the shape of an array, preserving the array"),
+                (Orient, "Enumerate the rank of an array, preserving the array"),
+                (Where, "Convert lists of indices into a mask"),
+                (Shape, "Create an array of incrementing indices with the given shape"),
+                (Sin, "Get the arcsine of a number"),
+                (Atan, "Get the sine and cosine of a number"),
+                (Complex, "Get the real part and imaginary part of a number"),
+                (Parse, "Format a number as a string"),
+                (Sqrt, "Square a number"),
+                (Fix, "Remove a length-1 axis from an array"),
+                (Sort, "Shuffle an array"),
+                (Couple, "Split an array into its two rows"),
+                (Bits, "Decode an array from bits (LSB-first)"),
+                (Utf8, "Convert UTF-8 bytes to a string"),
+                (Csv, "Decode a CSV string to an array"),
+                (Transpose, "Bring the last axis of an array to the front"),
+                (Box, "Get the array out of a box"),
+                (Join, "Split an array into its first row and the rest"),
+                (Keep, "Deduplicate adjacent rows and get the duplicate counts"),
+                (By, "Set a property given by a function"),
+                (Validate, "Get the array's type specification, preserving the array"),
             ];
             let un = un.map(|(prim, desc)| ((Primitive::Un, prim), desc));
             #[rustfmt::skip]
             let anti = [
-                (Pow, "antipower: Get the nth root of a number"),
-                (Select, "antiselect: Puts rows into the corresponding indices"),
-                (Pick, "antipick: Puts elements into the corresponding indices"),
-                (Repeat, "antirepeat: Repeat a function's inverse a number of times"),
-                (Orient, "antiorient: Reorder axes by specifying where to send them"),
-                (Join, "antijoin: Trim one array from the start of another"),
+                (Pow, "Get the nth root of a number"),
+                (Select, "Puts rows into the corresponding indices"),
+                (Pick, "Puts elements into the corresponding indices"),
+                (Repeat, "Repeat a function's inverse a number of times"),
+                (Orient, "Reorder axes by specifying where to send them"),
+                (Join, "Trim one array from the start of another"),
             ];
             let anti = anti.map(|(prim, desc)| ((Primitive::Anti, prim), desc));
             un.into_iter().chain(anti).collect()
@@ -675,19 +675,23 @@ fn gen_code_span(
         }
         _ => "",
     };
+
+    let next_frag = frags.as_slice().first();
+    let mut next_text = None;
+    let mut next_prim = None;
+    let mut next_sig = None;
+    if let Some(CodeFragment::Span(text, kind)) = next_frag {
+        next_text = Some(text);
+        if let SpanKind::Primitive(prim, sig) = kind {
+            next_prim = Some(*prim);
+            next_sig = sig.as_ref();
+        }
+    }
+
     match kind {
         SpanKind::Primitive(Primitive::On, _)
-            if at_least_a_little_gay()
-                && frags.peek().is_some_and(|frag| {
-                    matches!(
-                        frag,
-                        CodeFragment::Span(_, SpanKind::Primitive(Primitive::By, _))
-                    )
-                }) =>
+            if at_least_a_little_gay() && next_prim == Some(Primitive::By) =>
         {
-            let Some(CodeFragment::Span(next_text, _)) = frags.next() else {
-                unreachable!()
-            };
             let title = format!(
                 "{}{}: Call a function keeping its first and last \
                                 arguments on either side of the outputs",
@@ -713,7 +717,7 @@ fn gen_code_span(
                         .unwrap();
                 }
             };
-            let text = format!("{text}{next_text}");
+            let text = text + next_text.unwrap();
             push_view! {
                 <span
                     class=class
@@ -724,27 +728,27 @@ fn gen_code_span(
                     {text}
                 </span>
             }
+            frags.next();
         }
         SpanKind::Primitive(prim, _)
-            if frags.peek().is_some_and(|frag| {
-                matches!(frag, CodeFragment::Span(_, SpanKind::Primitive(next, _))
-                                    if PAIR_ALIASES.with(|map| map.contains_key(&(prim, *next))))
-            }) =>
+            if let Some(next_prim) = next_prim
+                && let Some(pair_desc) =
+                    PAIR_ALIASES.with(|map| map.get(&(prim, next_prim)).copied()) =>
         {
-            let Some(CodeFragment::Span(next_text, SpanKind::Primitive(next_prim, next_sig))) =
-                frags.next()
-            else {
-                unreachable!()
-            };
-            let next_color_class = prim_sig_class(next_prim, next_sig.as_ref());
-            let title = PAIR_ALIASES.with(|map| *map.get(&(prim, next_prim)).unwrap());
-            let title = format!("(compound) {title}");
-            for (prim, text, color_class) in [
-                (prim, text, color_class),
-                (next_prim, next_text, next_color_class),
-            ] {
-                add_prim_view(prim, text, title.clone(), color_class);
-            }
+            let title = format!(
+                "(compound) {}{}: {}",
+                prim.name(),
+                next_prim.name(),
+                pair_desc,
+            );
+            add_prim_view(prim, text, title.clone(), color_class);
+            add_prim_view(
+                next_prim,
+                next_text.unwrap().clone(),
+                title,
+                prim_sig_class(next_prim, next_sig),
+            );
+            frags.next();
         }
         SpanKind::Primitive(prim, _) | SpanKind::PrimArgs(prim) => {
             let name = prim.name();

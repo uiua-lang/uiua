@@ -23,7 +23,8 @@ use uiua_editor::{
     Editor, EditorMode, Prim, editor_shortcuts, lang, pride_flag_class,
     utils::{
         ChallengeDef, Gayness, at_least_a_little_gay, get_april_fools_setting,
-        get_april_fools_time, get_gayness, its_called_weewuh, on_mac, set_april_fools, very_gay,
+        get_april_fools_time, get_color_brackets, get_gayness, its_called_weewuh, on_mac,
+        set_april_fools, very_gay,
     },
 };
 use wasm_bindgen::JsCast;
@@ -146,6 +147,7 @@ pub fn Site() -> impl IntoView {
                         class:syntax-color=|| get_gayness() != Gayness::Gray
                         class:syntax-ally=|| at_least_a_little_gay()
                         class:syntax-gay=|| very_gay()
+                        class:syntax-color-brackets=|| get_color_brackets()
                     >
                         <div id="top">
                             <div id="header">

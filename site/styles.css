@@ -1244,6 +1244,15 @@ option,
     color: #8888;
 }
 
+.code-font.literal.character.space > span {
+    border-color: currentColor; /* fall back to opaque for browsers that don't support alpha() */
+    border-color: alpha(from currentColor / 35%);
+    border-width: 2px;
+    border-radius: 0.3em;
+    border-style: dashed;
+    margin: 0 -2px;
+}
+
 main.syntax-color .code-font {
     &.function {
         &.noadic { color: #ed5e6a; }
@@ -1266,31 +1275,23 @@ main.syntax-color .code-font {
         &.monadic { color: #f0c36f; }
         &.dyadic { color: #cc6be9; }
     }
-    &.bracket {
-        /* TODO: this doesn't currently respect the pad setting */
-        &.depth-1 { color: light-dark(#055, #bff); }
-        &.depth-2 { color: light-dark(#505, #fbf); }
-        &.depth-3 { color: light-dark(#550, #ffb); }
-    }
     &.constant,
     &.literal {
         &.number { color: #f08050; }
         &.string,
         &.character {
             color: light-dark(#1c9, #20f9fc);
-            /* TODO: this hasn't been made to work properly yet */
-            &.space {
-                border-color: #20f9fc80;
-                border-width: 2px;
-                border-radius: 0.3em;
-                border-style: dashed;
-                margin: 0 -2px;
-            }
         }
     }
     &.strand {
         color: light-dark(#0008, #fff8);
     }
+}
+
+main.syntax-color-brackets .code-font.bracket {
+    &.depth-1 { color: light-dark(#055, #bff); }
+    &.depth-2 { color: light-dark(#505, #fbf); }
+    &.depth-3 { color: light-dark(#550, #ffb); }
 }
 
 .output-a { color: light-dark(#225, #cff); }

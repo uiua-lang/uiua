@@ -707,15 +707,18 @@ fn gen_code_span(
             doc_url = "/docs/subscripts".into();
         }
         SpanKind::String => {
-            classes.extend(["literal", "constant"]);
-            if text.starts_with("@") {
-                classes.push("character");
-                if text == "@ " {
-                    classes.push("space");
-                    title = "space character".into();
-                } else {
-                    title = "character".into();
+            classes.extend(["code-font", "literal", "constant"]);
+            if text == "@ " {
+                classes.extend(["character", "space"]);
+                return view! {
+                    <span class=classes.join(" ") data-title="space character">
+                        "@"<span>" "</span>
+                    </span>
                 }
+                .into_any();
+            } else if text.starts_with("@") {
+                classes.push("character");
+                title = "character".into();
             } else {
                 classes.push("string");
                 title = "string".into();
@@ -865,7 +868,7 @@ fn gen_code_span(
             }
             match docs.kind {
                 BindingDocsKind::Constant(ref val) => {
-                    if get_color_brackets()
+                    if get_rgb_bindings()
                         && let Some(Value::Num(nums)) = val
                         && let Ok(rgb) = <[f64; 3]>::try_from(nums.data())
                         && rgb.iter().all(|c| (0.0..=1.0).contains(c))

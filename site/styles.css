@@ -1534,7 +1534,7 @@ main.syntax-gay .code-font {
 }
 
 /* These selectors should mostly have higher specificity than the Very Gay ones. */
-/* Failure to do so may result in e.g. gay ∩ or aro ⍉ */
+/* Failure to do so may result in e.g. pan ∩ or aro ⍉ */
 main.syntax-ally .code-font {
     &.function.primitive.transpose {
         background-image: var(--flag-trans);

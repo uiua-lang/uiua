@@ -232,4 +232,5 @@
         #ff0000,
         #ffff00
     );
+    --flag-demi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 800 480'%3E%0A  %3Cpath fill='%23D2D2D2' d='M0 0h800v480H0'/%3E%0A  %3Cpath fill='%236E0070' d='M0 0h800v300H0'/%3E%0A  %3Cpath fill='%23FFF' d='M0 0h800v180H0'/%3E%0A  %3Cpath d='M0 0l500 240L0 480'/%3E%0A%3C/svg%3E");
 }

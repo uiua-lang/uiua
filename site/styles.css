@@ -1471,7 +1471,7 @@ main.syntax-gay :is(
     .comment
 ):not(.function.stack),
 .code-font.pride-flag {
-    background-size: 100%;
+    background-size: 100% 100%;
     background-clip: text;
     -webkit-background-clip: text;
     -moz-background-clip: text;
@@ -1526,7 +1526,7 @@ main.syntax-gay .code-font {
         background-image: var(--flag-poly);
         -webkit-text-stroke-color: light-dark(#000, #fff);
     }
-    &.primitive.random {
+    &.primitive.function.random {
         background-image: var(--gradient-random);
         animation: animate-random 1s linear infinite;
         background-size: 700% 100%;
@@ -1555,13 +1555,16 @@ main.syntax-ally .code-font {
             -webkit-text-stroke-width: 0;
         }
         &[data-subscript="0"] {
-            background-image: var(--flag-aroace);
+            background-image: var(--flag-ace);
+            -webkit-text-stroke-width: 0.01em;
         }
         &[data-subscript="1"] {
-            background-image: var(--flag-aro);
+            background-image: var(--flag-demi);
+            -webkit-text-stroke-width: 0.01em;
         }
         &[data-subscript="2"] {
             background-image: var(--flag-bi);
+            -webkit-text-stroke-width: 0.01em;
         }
     }
     &.function.primitive.couple {

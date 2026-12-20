@@ -2728,8 +2728,8 @@ pub fn prim_classes(prim: Primitive, subscript: Option<&SubscriptToken>) -> Vec<
     let mut classes = vec!["code-font", "primitive", name];
     let adicity;
     if prim.is_constant() {
-        classes.extend(["constant", "number"]);
         adicity = Some(0);
+        classes.extend(["constant", "number"]);
     } else if prim.is_modifier() {
         classes.push("modifier");
         adicity = prim.subscript_margs(subscript);

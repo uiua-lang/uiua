@@ -81,6 +81,13 @@
         #ffffff 50% 70%,
         #800080 70%
     );
+    --flag-ace-monadic: linear-gradient(
+        180deg,
+        #000000 36%,
+        #a3a3a3 36% 50%,
+        #ffffff 50% 64%,
+        #800080 64%
+    );
     --flag-aro: linear-gradient(
         180deg,
         #3da542 36%,

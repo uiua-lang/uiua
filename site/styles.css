@@ -1469,7 +1469,7 @@ main.syntax-gay :is(
     .literal,
     .constant,
     .comment
-),
+):not(.function.stack),
 .code-font.pride-flag {
     background-size: 100%;
     background-clip: text;
@@ -1487,8 +1487,11 @@ main.syntax-gay :is(
 }
 
 main.syntax-gay .code-font {
-    &.function {
+    &.function:not(.stack) {
         &.monadic {
+            background-image: var(--flag-ace-monadic);
+        }
+        &.monadic.pervasive {
             background-image: var(--flag-aro-monadic);
         }
         &.dyadic {
@@ -1498,7 +1501,9 @@ main.syntax-gay .code-font {
     &.modifier {
         &.monadic {
             background-image: var(--flag-pan-monadic);
-            -webkit-text-stroke-width: 0 !important;
+            &:not(.primitive.both) {
+                -webkit-text-stroke-width: 0;
+            }
         }
         &.dyadic {
             background-image: var(--flag-fluid-dyadic);
@@ -1528,7 +1533,7 @@ main.syntax-gay .code-font {
     }
 }
 
-/* These selectors should have higher specificity than the Very Gay ones. */
+/* These selectors should mostly have higher specificity than the Very Gay ones. */
 /* Failure to do so may result in e.g. gay ∩ or aro ⍉ */
 main.syntax-ally .code-font {
     &.function.primitive.transpose {
@@ -1547,6 +1552,7 @@ main.syntax-ally .code-font {
         background-image: var(--flag-bi);
         &[data-subscript] {
             background-image: var(--flag-pan);
+            -webkit-text-stroke-width: 0;
         }
         &[data-subscript="0"] {
             background-image: var(--flag-aroace);

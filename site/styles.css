@@ -1577,418 +1577,86 @@ a.clean {
 }
 
 .trans {
-    background-image: linear-gradient(
-        180deg,
-        #5bcefa 34%,
-        #f5a9b8 34%,
-        #f5a9b8 45%,
-        #ffffff 45%,
-        #ffffff 56%,
-        #f5a9b8 56%,
-        #f5a9b8 67%,
-        #5bcefa 67%
-    );
+    background-image: var(--flag-trans);
 }
-
 .transfem {
-    background-image: linear-gradient(
-        180deg,
-        #73deff 34%,
-        #ffe1ed 34%,
-        #ffe1ed 41%,
-        #ffb5b6 41%,
-        #ffb5b6 47%,
-        #fe8cbf 47%,
-        #fe8cbf 54%,
-        #ffb5b6 54%,
-        #ffb5b6 60%,
-        #ffe1ed 60%,
-        #ffe1ed 67%,
-        #73deff 67%
-    );
+    background-image: var(--flag-transfem);
 }
-
 .transmasc {
-    background-image: linear-gradient(
-        180deg,
-        #ff8abd 34%,
-        #cdf5fe 34%,
-        #cdf5fe 41%,
-        #9aebff 41%,
-        #9aebff 47%,
-        #74dfff 47%,
-        #74dfff 54%,
-        #9aebff 54%,
-        #9aebff 60%,
-        #cdf5fe 60%,
-        #cdf5fe 67%,
-        #ff8abd 67%
-    );
+    background-image: var(--flag-transmasc);
 }
-
 .bi {
-    background-image: linear-gradient(
-        180deg,
-        #d60270 45%,
-        #9b4f96 45%,
-        #9b4f96 64%,
-        #0038a8 64%
-    );
+    background-image: var(--flag-bi);
 }
-
 .pan {
-    background-image: linear-gradient(
-        180deg,
-        #ff218c 45%,
-        #ffd800 45%,
-        #ffd800 64%,
-        #21b1ff 64%
-    );
+    background-image: var(--flag-pan);
 }
-
 .monadic-pan {
-    background-image: linear-gradient(
-        180deg,
-        #ff218c 30%,
-        #ffd800 30%,
-        #ffd800 67%,
-        #21b1ff 67%
-    );
+    background-image: var(--flag-pan-monadic);
 }
-
 .rainbow {
-    background-image: linear-gradient(
-        180deg,
-        #e40303 30%,
-        #ffa52c 30%,
-        #ffa52c 40%,
-        #ffff41 40%,
-        #ffff41 50%,
-        #008018 50%,
-        #008018 60%,
-        #0000f9 60%,
-        #0000f9 70%,
-        #86007d 70%
-    );
+    background-image: var(--flag-rainbow);
 }
-
 .gay {
-    background-image: linear-gradient(
-        180deg,
-        #078d70 20%,
-        #26ceaa 20%,
-        #26ceaa 32%,
-        #98e8c1 32%,
-        #98e8c1 44%,
-        #ffffff 44%,
-        #ffffff 56%,
-        #7bade2 56%,
-        #7bade2 68%,
-        #5049cc 68%,
-        #5049cc 80%,
-        #3d1a78 80%
-    );
+    background-image: var(--flag-gay);
 }
-
 .dyadic-gay {
-    background-image: linear-gradient(
-        180deg,
-        #078d70 20%,
-        #26ceaa 20%,
-        #26ceaa 28%,
-        #98e8c1 28%,
-        #98e8c1 36%,
-        #ffffff 36%,
-        #ffffff 44%,
-        #7bade2 44%,
-        #7bade2 66%,
-        #5049cc 66%,
-        #5049cc 84%,
-        #3d1a78 84%
-    );
+    background-image: var(--flag-gay-dyadic);
 }
-
 .ace {
-    background-image: linear-gradient(
-        180deg,
-        #000000 30%,
-        #a3a3a3 30%,
-        #a3a3a3 50%,
-        #ffffff 50%,
-        #ffffff 70%,
-        #800080 70%
-    );
+    background-image: var(--flag-ace);
 }
-
 .aro {
-    background-image: linear-gradient(
-        180deg,
-        #3da542 36%,
-        #a7d379 36%,
-        #a7d379 47%,
-        #ffffff 47%,
-        #ffffff 58%,
-        #a9a9a9 58%,
-        #a9a9a9 69%,
-        #000000 69%
-    );
+    background-image: var(--flag-aro);
 }
-
 .monadic-aro {
-    background-image: linear-gradient(
-        180deg,
-        #3da542 25%,
-        #a7d379 25%,
-        #a7d379 37%,
-        #ffffff 37%,
-        #ffffff 44%,
-        #a9a9a9 44%,
-        #a9a9a9 65%,
-        #000000 65%
-    );
+    background-image: var(--flag-aro-monadic);
 }
-
 .aroace {
-    background-image: linear-gradient(
-        180deg,
-        #ef9007 36%,
-        #f6d317 36%,
-        #f6d317 47%,
-        #ffffff 47%,
-        #ffffff 58%,
-        #45bcee 58%,
-        #45bcee 69%,
-        #1e3f54 69%
-    );
+    background-image: var(--flag-aroace);
 }
-
 .nb {
-    background-image: linear-gradient(
-        180deg,
-        #fcf434 30%,
-        #ffffff 30%,
-        #ffffff 50%,
-        #9c59d1 50%,
-        #9c59d1 70%,
-        #2c2c2c 70%
-    );
+    background-image: var(--flag-nb-vertical);
 }
-
 .nb2 {
-    background-image: linear-gradient(
-        135deg,
-        #fcf434 30%,
-        #ffffff 30%,
-        #ffffff 50%,
-        #9c59d1 50%,
-        #9c59d1 70%,
-        #2c2c2c 70%
-    );
+    background-image: var(--flag-nb-diagonal);
 }
-
 .fluid {
-    background-image: linear-gradient(
-        180deg,
-        #ff76a4 36%,
-        #ffffff 36%,
-        #ffffff 47%,
-        #c011d7 47%,
-        #c011d7 58%,
-        #000000 58%,
-        #000000 69%,
-        #2f3cbe 69%
-    );
+    background-image: var(--flag-fluid);
 }
-
 .dyadic-fluid {
-    background-image: linear-gradient(
-        180deg,
-        #ff76a4 30%,
-        #ffffff 30%,
-        #ffffff 40%,
-        #c011d7 40%,
-        #c011d7 65%,
-        #000000 65%,
-        #000000 75%,
-        #2f3cbe 75%
-    );
+    background-image: var(--flag-fluid-dyadic);
 }
-
 .queer {
-    background-image: linear-gradient(
-        180deg,
-        #b57edc 48%,
-        #ffffff 48%,
-        #ffffff 65%,
-        #4a8123 65%
-    );
+    background-image: var(--flag-queer);
 }
-
 .lesbian {
-    background-image: linear-gradient(
-        180deg,
-        #d42c00 34%,
-        #fd9855 34%,
-        #fd9855 45%,
-        #ffffff 45%,
-        #ffffff 56%,
-        #d161a2 56%,
-        #d161a2 67%,
-        #a20161 67%
-    );
+    background-image: var(--flag-lesbian);
 }
-
 .number-lesbian {
-    background-image: linear-gradient(
-        180deg,
-        #d42c00 30%,
-        #fd9855 30%,
-        #fd9855 60%,
-        #ffffff 60%,
-        #ffffff 68%,
-        #d161a2 68%,
-        #d161a2 76%,
-        #a20161 76%
-    );
+    background-image: var(--flag-lesbian-number);
 }
-
 .agender {
-    background-image: linear-gradient(
-        180deg,
-        #000000 30%,
-        #bcc4c7 30%,
-        #bcc4c7 38%,
-        #ffffff 38%,
-        #ffffff 46%,
-        #b7f684 46%,
-        #b7f684 54%,
-        #ffffff 54%,
-        #ffffff 62%,
-        #bcc4c7 62%,
-        #bcc4c7 70%,
-        #000000 70%
-    );
+    background-image: var(--flag-lesbian-agender);
 }
-
 .poly {
-    background-image: radial-gradient(
-        ellipse 200% 70% at 0% 30%,
-        #fcbf00 20%,
-        #ffffff 20%,
-        #ffffff 30%,
-        #009fe3 30%,
-        #009fe3 45%,
-        #e50051 45%,
-        #e50051 60%,
-        #340c46 60%
-    );
+    background-image: var(--flag-poly);
 }
-
-.nb {
-    background-image: linear-gradient(
-        180deg,
-        #fcf434 30%,
-        #ffffff 30%,
-        #ffffff 50%,
-        #9c59d1 50%,
-        #9c59d1 70%,
-        #2c2c2c 70%
-    );
-}
-
-.nb2 {
-    background-image: linear-gradient(
-        135deg,
-        #fcf434 30%,
-        #ffffff 30%,
-        #ffffff 50%,
-        #9c59d1 50%,
-        #9c59d1 70%,
-        #2c2c2c 70%
-    );
-}
-
 .rainbow {
-    background-image: linear-gradient(
-        180deg,
-        #e40303 30%,
-        #ffa52c 30%,
-        #ffa52c 40%,
-        #ffff41 40%,
-        #ffff41 50%,
-        #008018 50%,
-        #008018 60%,
-        #0000f9 60%,
-        #0000f9 70%,
-        #86007d 70%
-    );
+    background-image: var(--flag-rainbow);
 }
-
 .bright-rainbow {
-    background-image: linear-gradient(
-        90deg,
-        #f00 20%,
-        #f80 25%,
-        #ff0 31%,
-        #8f0 36%,
-        #0f0 42%,
-        #0f8 47%,
-        #0ff 53%,
-        #08f 58%,
-        #00f 64%,
-        #80f 69%,
-        #f0f 75%,
-        #f08 80%
-    );
+    background-image: var(--gradient-rainbow);
 }
-
 .graynbow {
-    background-image: linear-gradient(
-        110deg,
-        #505050 20%,
-        #585858 25%,
-        #606060 31%,
-        #686868 36%,
-        #707070 42%,
-        #787878 47%,
-        #808080 53%,
-        #888888 58%,
-        #909090 64%,
-        #989898 69%,
-        #a0a0a0 75%,
-        #a8a8a8 80%
-    );
+    background-image: var(--gradient-gray);
 }
-
 .caution {
-    background-image: linear-gradient(
-        135deg,
-        #000000 30%,
-        #fff000 30%,
-        #fff000 40%,
-        #000000 40%,
-        #000000 50%,
-        #fff000 50%,
-        #fff000 60%,
-        #000000 60%,
-        #000000 70%,
-        #fff000 70%
-    );
+    background-image: var(--flag-caution);
 }
-
 .random {
+    background-image: var(--gradient-random);
     animation: animate-random 1s linear infinite;
-    background-image: linear-gradient(
-        90deg,
-        #ff0000,
-        #ffff00,
-        #00ff00,
-        #00ffff,
-        #0000ff,
-        #ff00ff,
-        #ff0000,
-        #ffff00
-    );
     background-size: 700% 100%;
 }
 

@@ -2485,6 +2485,7 @@ pub(crate) fn parse_doc_line_fragments(mut line: &str) -> Vec<PrimDocFragment> {
         };
         ($variant:ident $body:tt, $new_state:ident) => {{
             frags.push(PrimDocFragment::$variant $body);
+            curr.clear();
             kind = FragKind::$new_state;
         }};
     }

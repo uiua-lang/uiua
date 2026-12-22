@@ -2231,6 +2231,7 @@ fn print_stack_trace(
     for _ in 1..max_line_len {
         env.rt.backend.print_str_trace("╴");
     }
+    env.rt.backend.print_str_trace("\n");
 
     Ok(())
 }

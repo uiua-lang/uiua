@@ -76,21 +76,19 @@ impl GridFmtParams {
 }
 
 pub trait GridFmt: Sized {
-    /// Delimiters for formatting
-    const FORMAT_DELIMS: (&'static str, &'static str) = ("[", "]");
-    /// Marker for empty lists in grid formatting
-    const EMPTY_LIST_INNER: &'static str = "";
+    /// Representation of an array with rank 1 and length 0
+    const EMPTY_LIST: &'static str = "[]";
     /// Minimum amount of horizontal whitespace to insert between values.
     /// Higher-rank columns will use one additional space per rank.
     const SEPARATION: usize = 1;
-    /// Delimiters for grid formatting
-    const GRID_FMT_DELIMS: (char, char) = ('[', ']');
     /// Whether to compress all items of a list when grid formatting
     const COMPRESS_LIST_GRID: bool = false;
     /// Whether to divide cells with box drawing lines when grid formatting
     const BOX_LINES: bool = false;
     /// Whether to allow list elements to be shown on the same line
     const LIST_SAME_LINE: bool = true;
+    /// Whether the Display trait should format a rank 1 array as its verbatim contents
+    const DISPLAY_LIST_TRANSPARENT: bool = false;
     /// How to align elements when formatting
     const ALIGNMENT: ElemAlign = ElemAlign::Left;
 
@@ -176,7 +174,7 @@ impl GridFmt for Value {
 impl GridFmt for Boxed {
     const BOX_LINES: bool = true;
     const ALIGNMENT: ElemAlign = ElemAlign::DelimOrLeft(&[':', ' ']);
-    const GRID_FMT_DELIMS: (char, char) = ('{', '}');
+    const EMPTY_LIST: &'static str = "{}";
 
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
         let mut grid = self.0.fmt_grid(params);
@@ -284,7 +282,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
                 scalar.fmt_grid(params)
             }
         } else if self.shape == [0] && !self.is_map() {
-            fmt_empty_list::<T>()
+            Grid::from_utf8(T::EMPTY_LIST)
         } else {
             let is_summary = self.requires_summary();
             decor.summary = is_summary;
@@ -635,15 +633,6 @@ fn fmt_ffi(pointer: &crate::MetaPtr) -> Grid {
     }
     let s = format!("0x{:x}: {}", pointer.ptr, ffi_type);
     Grid::from_utf8(&s)
-}
-
-fn fmt_empty_list<T: GridFmt>() -> Grid {
-    let (left, right) = T::GRID_FMT_DELIMS;
-    let inner = T::EMPTY_LIST_INNER;
-    let mut row = vec![left];
-    row.extend(inner.chars());
-    row.push(right);
-    Grid::from_utf32(row)
 }
 
 fn fmt_mapling<T: GridFmt>(scalar: &T, key: &Value, params: GridFmtParams) -> Grid {

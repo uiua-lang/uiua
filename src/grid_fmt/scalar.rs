@@ -221,7 +221,7 @@ fn abbreviate_consecutive_fract_digits(s: &mut String) {
 }
 
 impl GridFmt for Complex {
-    const EMPTY_LIST_INNER: &'static str = "ℂ";
+    const EMPTY_LIST: &'static str = "[ℂ]";
 
     fn grid_string(&self) -> String {
         if self.im.abs() == 0.0 {
@@ -256,6 +256,7 @@ impl GridFmt for Complex {
 
 #[cfg(feature = "ga")]
 impl GridFmt for crate::Multivector {
+    const EMPTY_LIST: &'static str = "𝕍 []";
     const LIST_SAME_LINE: bool = false;
     /// Multivectors start at 2 horizontal spaces between array elements
     /// because an individual pretty-printed multivector
@@ -311,12 +312,12 @@ impl GridFmt for crate::Multivector {
 }
 
 impl GridFmt for char {
-    const FORMAT_DELIMS: (&'static str, &'static str) = ("", "");
     /// Text arrays start at 0 separation because their "compressed" format means
     /// that columns only need separation starting with rank 3.
     const SEPARATION: usize = 0;
-    const GRID_FMT_DELIMS: (char, char) = ('"', '"');
+    const EMPTY_LIST: &'static str = "\"\"";
     const COMPRESS_LIST_GRID: bool = true;
+    const DISPLAY_LIST_TRANSPARENT: bool = true;
 
     fn grid_string(&self) -> String {
         let mut buf = String::from('@');

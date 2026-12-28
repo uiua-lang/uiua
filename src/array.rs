@@ -398,25 +398,16 @@ where
     Array<T>: GridFmt,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.rank() {
-            0 => write!(f, "{}", self.data[0]),
-            1 => {
-                let (start, end) = T::FORMAT_DELIMS;
-                write!(f, "{start}")?;
-                for (i, x) in self.data.iter().enumerate() {
-                    if i > 0 {
-                        for _ in 0..T::SEPARATION {
-                            write!(f, " ")?;
-                        }
-                    }
-                    write!(f, "{x}")?;
-                }
-                write!(f, "{end}")
+        if self.rank() == 0 {
+            write!(f, "{}", self.data[0])?;
+        } else if self.rank() == 1 && T::DISPLAY_LIST_TRANSPARENT {
+            for ch in &self.data {
+                write!(f, "{ch}")?;
             }
-            _ => {
-                write!(f, "\n{}", self.grid_string(false))
-            }
+        } else {
+            write!(f, "\n{}", self.grid_string(false))?;
         }
+        Ok(())
     }
 }
 

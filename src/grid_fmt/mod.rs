@@ -174,7 +174,6 @@ impl GridFmt for Value {
 }
 
 impl GridFmt for Boxed {
-    const EMPTY_LIST_INNER: &'static str = "□";
     const BOX_LINES: bool = true;
     const ALIGNMENT: ElemAlign = ElemAlign::DelimOrLeft(&[':', ' ']);
     const GRID_FMT_DELIMS: (char, char) = ('{', '}');

@@ -87,7 +87,7 @@ $                                                                   ┘
 # SoA
 
 $ ┌─
-$   a     │
+$     a   │
 $   ──────┤
 $   □b: 5 │
 $       □6│
@@ -152,9 +152,8 @@ $     100.5   → 100
 $                   ╯
 ⍤Snapshot map [10000.125 10.25 100.5] [1 10 100]
 
-$ ┌─
-$   0 → □Num: 1
-$               ┘
+# This is still bad. Needs brackets around the 1
+$ {0 → □Num: 1}
 ⍤Snapshot insert 0 □$Num[1] []
 
 # Basic nontrivial SoA
@@ -171,18 +170,37 @@ $            ┘
 
 # More complex SoA
 $ ┌─
-$   foo │ bar   │        baz
-$   ────┼───────┼─────────────────────
+$   foo │  bar  │          baz
+$   ────┼───────┼───────────────────────
 $   "Aa"│   1   │□start: []
-$   "Bb"│   2.72│        □¤0
-$   "Cc"│   7.39│        □0 1
-$   "Dd"│  20.09│        □0 1 2
-$   "Ee"│  54.6 │        □0 1 2 3
-$   "Ff"│ 148.41│        □0 1 2 3 4
-$   "Gg"│ 403.43│        □0 1 2 3 4 5
-$   "Hh"│1096.63│  □end: 0 1 2 3 4 5 6
-$                                      ┘
+$   "Bb"│   2.72│        □[0]
+$   "Cc"│   7.39│        □[0 1]
+$   "Dd"│  20.09│        □[0 1 2]
+$   "Ee"│  54.6 │        □[0 1 2 3]
+$   "Ff"│ 148.41│        □[0 1 2 3 4]
+$   "Gg"│ 403.43│        □[0 1 2 3 4 5]
+$   "Hh"│1096.63│  □end: [0 1 2 3 4 5 6]
+$                                        ┘
 ⍤Snapshot ⊃{$foo +¤"Aa"|$bar ⁅₂ₑ|$baz ⍜(∩°□⊃⊢⊣|⊓$start$end) ⍚⇡} ⇡8
+
+# SoA with a high-rank column
+$ ┌─
+$   foo│ bar │      baz
+$   ───┼─────┼───────────────
+$     1│"abc"│╭─
+$      │     │╷ 0 1 2 3
+$      │     │  4 5 6 7
+$      │     │          ╯
+$    22│"def"│╭─
+$      │     │╷  8  9 10 11
+$      │     │  12 13 14 15
+$      │     │              ╯
+$   333│"ghi"│╭─
+$      │     │╷ 16 17 18 19
+$      │     │  20 21 22 23
+$      │     │              ╯
+$                             ┘
+⍤Snapshot {$foo 1_22_333 $bar +@a°△3_3 $baz °△3_2_4}
 
 # "Compressed" string layout rules out SoA formatting for rank-1 text arrays
 $ ┌─
@@ -204,13 +222,14 @@ $         ┘
 # Mismatching lengths rule out SoA formatting,
 # but foo being multiline forces bar to follow suit
 $ ┌─
-$   foo │╭─ bar
-$   "Aa"│  0 1 2 3 4 5
-$   "Bb"│              ╯
-$   "Cc"│
-$   "Dd"│
-$   "Ee"│
-$                        ┘
+$   ╭─ foo  │╭─ bar
+$   ╷ "Aa"  │  0 1 2 3 4 5
+$     "Bb"  │              ╯
+$     "Cc"  │
+$     "Dd"  │
+$     "Ee"  │
+$          ╯│
+$                            ┘
 ⍤Snapshot □₂ ⊓$foo$bar ≡⌞+"Aa" ⊸↙5 ⇡6
 
 # Hashmap blocks SoA formatting (because SoA formatting would hide the keys)
@@ -356,6 +375,22 @@ $                                                                               
 # Experimental!
 ⍤Snapshot 𝕍°△ ↯6 2
 
+# Scalar boxes are not eligible for the borderless-elements style
+# that is used with rank-homogenous arrays of boxes
+
+$  ┌─
+$    0 1│
+$ □  2 3│
+$         ┘
+⍤Snapshot □¤□ °△˙⊟2
+
+$   ╭─
+$   ╷ 0 1 2
+$ □□  3 4 5
+$     6 7 8
+$           ╯
+⍤Snapshot □□ °△˙⊟3
+
 # Summaries
 
 $ ╭─
@@ -415,7 +450,7 @@ $    all type ℕ
 $                       ┘
 ⍤Snapshot′!(↯10_10 □ °△10_10)
 
-$ [900 □: lengths 7-23, types @ 𝕌]
+$ {900 □: lengths 7-23, types @ 𝕌}
 ⍤Snapshot′!(▽100 ⊜□⊸≠@\n &fras "example.ua")
 
 # Even if the min/max shapes in a box array are both rank 1,
@@ -428,10 +463,11 @@ $                                                   ┘
 
 # Summarized boxes don't count their full contents towards their parent's summary heuristic
 $ ┌─                          
-$   ∙1│╭─         │100×100 ℕ  
-$     │  2 3 4 5  │  all 6    
-$     │          ╯│           
-$                            ┘
+$   ∙1│╭─         │╭─
+$     │  2 3 4 5  │  100×100 ℕ
+$     │          ╯│    all 6
+$     │           │            ╯
+$                                ┘
 ⍤Snapshot′!({1 [2 3 4 5] ↯100_100 6})
 
 # Summary wildcard resilience

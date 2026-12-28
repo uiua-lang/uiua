@@ -36,17 +36,15 @@ pub struct GridFmtParams {
     /// Whether this array is being formatted as one "column" of a "struct of arrays".
     /// This is the case if all sibling boxes have labels, matching lengths, and no map keys.
     pub(crate) soa: bool,
-    /// Whether multiline formatting should be used,
-    /// even if this array can be formatted as one line.
-    /// This is the case if any sibling boxes require multiline formatting.
-    /// Currently only used for the box dot, I think.
-    pub(crate) multiline: bool,
+    /// Whether elements of the array should be separated using a visible grid
+    /// made of box drawing characters, instead of using whitespace.
+    /// This is true for an array of boxes that will be formatted using multiple lines.
+    pub(crate) box_grid_lines: bool,
     /// Whether borders, i.e. []/{}/╯╭/┘┌, should be omitted,
     /// even if the value would normally call for them.
     /// This is set to true for the elements of a box array if both:
-    /// - The parent box array is rank 2 or higher
+    /// - The parent box array will be formatted using multiple lines
     /// - All non-scalar sibling boxes contain arrays of equal rank
-    /// It is also set to true for the columns that make up an SoA format.
     pub(crate) borderless_self: bool,
     pub(crate) borderless_elems: bool,
 }
@@ -58,7 +56,7 @@ impl Default for GridFmtParams {
             depth: 0,
             parent_rank: 0,
             soa: false,
-            multiline: false,
+            box_grid_lines: false,
             borderless_self: false,
             borderless_elems: false,
         }
@@ -160,14 +158,13 @@ impl GridFmt for Value {
                     arr.elements()
                         .any(|v| v.0.meta.label.is_some() || val_is_multiline(&v.0))
                 }
-                let multiline = params.multiline || val_is_multiline(self);
-                let borderless = multiline && is_rank_homogenous(arr);
+                let multiline = val_is_multiline(self);
                 arr.fmt_grid(GridFmtParams {
                     depth: params.depth + 1,
                     soa: false,
-                    multiline,
+                    box_grid_lines: multiline && !arr.is_map(),
+                    borderless_elems: multiline && is_rank_homogenous(arr) && arr.rank() > 0,
                     borderless_self: params.borderless_elems,
-                    borderless_elems: borderless,
                     label: params.label,
                     parent_rank: params.parent_rank,
                 })
@@ -190,7 +187,7 @@ impl GridFmt for Boxed {
         //     params.parent_rank,
         //     matches!(self.0, Value::Box(_))
         // );
-        if (params.soa || params.multiline || params.parent_rank == 0)
+        if (params.soa || params.box_grid_lines || params.parent_rank == 0)
             && (params.soa
                 || params.parent_rank == 0
                 || self.0.shape.is_empty() && !(matches!(self.0, Value::Box(_) | Value::Char(_))))
@@ -264,6 +261,9 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
         if params.label {
             decor.label = self.meta.label.as_deref();
             decor.handle_kind = self.meta.handle_kind.as_ref();
+            if decor.label.is_some() || decor.handle_kind.is_some() {
+                decor.single_line &= !params.box_grid_lines;
+            }
         }
 
         let grid = if let Some(pointer) = self.meta.pointer.as_ref() {
@@ -292,13 +292,13 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
 
             decor.border = if params.borderless_self {
                 false
-            } else if T::COMPRESS_LIST_GRID {
+            } else if T::COMPRESS_LIST_GRID && !is_summary {
                 self.rank() >= 2
             } else {
                 self.rank() >= 1
             };
             decor.single_line &= T::LIST_SAME_LINE;
-            decor.single_line &= !params.multiline;
+            decor.single_line &= !params.box_grid_lines;
             decor.single_line &= self.rank() == 1;
 
             if params.borderless_self && !T::BOX_LINES && self.rank() > 1 {
@@ -317,7 +317,6 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
             let metagrid = if let Some(keys) = &self.meta.map_keys {
                 fmt_map(self, keys, elem_params)
             } else if let Some(rows) = T::soa_rows(self) {
-                decor.single_line = true;
                 fmt_soa(&rows)
             } else {
                 fmt_array(self, elem_params)
@@ -332,6 +331,7 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
     }
 }
 
+#[derive(Debug)]
 struct DecorationParams<'a> {
     border: bool,
     single_line: bool,
@@ -345,7 +345,7 @@ struct DecorationParams<'a> {
 }
 
 fn decorate_grid(mut grid: Grid, p: &DecorationParams<'_>) -> Grid {
-    let brackets = match (p.single_line, p.boxes && !p.summary) {
+    let brackets = match (p.single_line, p.boxes) {
         (true, false) => ('[', ']'),
         (true, true) => ('{', '}'),
         (false, false) => ('╭', '╯'),
@@ -580,7 +580,7 @@ fn fmt_array<T: ArrayValue>(array: &Array<T>, mut params: GridFmtParams) -> Meta
         "arrange_2d did not consume entire iterator"
     );
 
-    if T::BOX_LINES && (rank > 1 || params.multiline) {
+    if T::BOX_LINES && params.box_grid_lines {
         metagrid.align_cells(|_| T::ALIGNMENT);
         add_grid_dividers(&mut metagrid, &layout_shape);
     } else {
@@ -715,9 +715,21 @@ fn fmt_soa(arrays: &[(&EcoString, &Value)]) -> Metagrid {
         .iter()
         .map(|a| Grid::from_utf8(&a.0))
         .collect::<Vec<_>>();
+
+    let label_widths = labels_row.iter().map(Grid::len_1).collect::<Vec<usize>>();
+    let data_widths = (0..metagrid.len_1())
+        .map(|x| metagrid.column(x).map(Grid::len_1).max().unwrap_or(0))
+        .collect::<Vec<usize>>();
+
     metagrid.0.insert(0, labels_row);
 
-    metagrid.align_cells(|_| ElemAlign::Left);
+    metagrid.align_cells(|x| {
+        if data_widths[x] > label_widths[x] {
+            ElemAlign::Center
+        } else {
+            arrays[x].1.alignment()
+        }
+    });
 
     add_soa_dividers(&mut metagrid);
     metagrid
@@ -733,7 +745,7 @@ fn fmt_soa_column<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Met
             metagrid.align_cells(|_| T::ALIGNMENT);
             metagrid
         }
-        2 => {
+        2 if !T::COMPRESS_LIST_GRID => {
             // One grid per value
             let mut initial_metagrid = Metagrid::new();
             for val_row in array.row_slices() {
@@ -759,7 +771,7 @@ fn fmt_soa_column<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Met
                 .collect();
             Grid(condensed_rows)
         }
-        3.. => {
+        _ => {
             let mut metagrid = Metagrid::new();
             for sub_array in array.rows() {
                 metagrid.push(vec![sub_array.fmt_grid(params)]);

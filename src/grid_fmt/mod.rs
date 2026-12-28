@@ -373,14 +373,25 @@ fn decorate_grid(mut grid: Grid, p: &DecorationParams<'_>) -> Grid {
             row.splice(..0, [label, ": "].iter().flat_map(|s| s.chars()));
         }
     } else if p.border {
+        // The decoration process can be thought of as using five regions:
+        // AAAAA
+        // BXXXC
+        // BXXXC
+        // DDDDD
+
+        // Region X: array contents, padded to match region B's height if necessary
         let n = p.rank.saturating_sub(1);
         let mut height = grid.len_0();
         if !p.summary {
             height = height.max(n);
             grid.ensure_height(height, true);
         }
+
+        // Region C: empty space
         let mut side = Grid::from_scalar_shape(' ', (height, 2));
         grid.append_1(side.clone());
+
+        // Region B: a dashed line indicating rank
         if !p.summary {
             for row in side.rows_mut().take(n) {
                 row[0] = '╷';
@@ -388,10 +399,12 @@ fn decorate_grid(mut grid: Grid, p: &DecorationParams<'_>) -> Grid {
         }
         grid = side.join_1(grid);
 
+        // Region D: blank except for the bottom right border corner
         let mut bottom_line = vec![' '; grid.len_1()];
         *bottom_line.last_mut().unwrap() = brackets.1;
         grid.push(bottom_line);
 
+        // Region A: top left border corner, disambiguating type marker, and label
         let mut top_line = vec![brackets.0, '─'];
         if let Some(marker) = p.marker {
             top_line.push(marker);

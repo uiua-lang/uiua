@@ -56,6 +56,29 @@ Unique!(
 | {°△2_2_2 ¤¤¤2}
 )
 
+# Experimental!
+Unique!(
+  {$a ⇡3 $b ⇡3}
+| {$a ⇡3 $b ℂ0 ⇡3}
+| {$a ⇡3 $b ≡𝕍 ⇡3}
+)
+
+# Experimental!
+Unique!(
+  map 0 0
+| map ˙ℂ0 0
+| map 0 ˙ℂ0
+| map ˙ℂ0 ˙ℂ0
+)
+
+# Experimental!
+Unique!(
+  map ⇡5 ⇡5
+| map ℂ0⇡5 ⇡5
+| map ⇡5 ℂ0⇡5
+| map ℂ0⇡5 ℂ0⇡5
+)
+
 # Message ? Repr Actual Expected
 Diff′ ← °Lines ⍚$"_:\n_" {"Input" "Expected" "Got"} □₃ ⊙˜∩(°Lines ≡$"\"_\"")
 # Message ? Value Actual Expected

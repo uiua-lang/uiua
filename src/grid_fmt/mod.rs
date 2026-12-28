@@ -462,6 +462,10 @@ impl<T: ArrayValue> Array<T> {
         <T as Summarize>::requires_summary(self)
     }
 
+    fn type_marker(&self, grid: &Grid) -> Option<char> {
+        T::type_marker(grid)
+    }
+
     pub(crate) fn grid_string(&self, label: bool) -> String {
         self.fmt_grid(GridFmtParams::default().with_label(label))
             .flatten_to_string()
@@ -636,11 +640,12 @@ fn fmt_ffi(pointer: &crate::MetaPtr) -> Grid {
 }
 
 fn fmt_mapling<T: GridFmt>(scalar: &T, key: &Value, params: GridFmtParams) -> Grid {
-    let mut metagrid = Metagrid::from_row(vec![
-        key.fmt_grid(params),
-        Grid::from_utf8(" → "),
-        scalar.fmt_grid(params),
-    ]);
+    let key_grid = key.fmt_grid(params);
+    let mut val_grid = scalar.fmt_grid(params);
+    if let Some(marker) = T::type_marker(&val_grid) {
+        val_grid.0[0].push(marker);
+    }
+    let mut metagrid = Metagrid::from_row(vec![key_grid, Grid::from_utf8(" → "), val_grid]);
     let height = metagrid.cells().map(|g| g.len_0()).max().unwrap();
     for grid in &mut metagrid.0[0] {
         grid.ensure_height(height, true);
@@ -699,10 +704,25 @@ fn fmt_soa(arrays: &[(&EcoString, &Value)]) -> Metagrid {
         .reduce(Metagrid::join_1)
         .unwrap_or_default();
 
-    let labels_row = arrays
+    let mut labels_row = arrays
         .iter()
         .map(|a| Grid::from_utf8(&a.0))
         .collect::<Vec<_>>();
+
+    for x in 0..metagrid.len_1() {
+        let mut marker = None;
+        for grid in metagrid.column(x) {
+            marker = val_as_arr!(arrays[x].1, |arr| arr.type_marker(grid));
+            if marker.is_none() {
+                // A column only needs a grid marker if NONE of the data
+                // in that column disambiguates the datatype.
+                break;
+            }
+        }
+        if let Some(marker) = marker {
+            labels_row[x].0[0].splice(..0, [marker, ' ']);
+        }
+    }
 
     let label_widths = labels_row.iter().map(Grid::len_1).collect::<Vec<usize>>();
     let data_widths = (0..metagrid.len_1())

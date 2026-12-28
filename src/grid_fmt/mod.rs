@@ -719,7 +719,7 @@ fn fmt_soa(arrays: &[(&EcoString, &Value)]) -> Metagrid {
 
     let mut labels_row = arrays
         .iter()
-        .map(|a| Grid::from_utf8(&a.0))
+        .map(|a| Grid::from_utf8(a.0))
         .collect::<Vec<_>>();
 
     for x in 0..metagrid.len_1() {
@@ -757,9 +757,8 @@ fn fmt_soa(arrays: &[(&EcoString, &Value)]) -> Metagrid {
 }
 
 fn fmt_soa_column<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Metagrid {
-    // TODO: complex/multivector type markers
     match array.rank() {
-        0 => return Metagrid::new(), // unreachable
+        0 => Metagrid::new(), // unreachable
         1 => {
             let rows = array.elements().map(|v| vec![v.fmt_grid(params)]).collect();
             let mut metagrid = Grid(rows);

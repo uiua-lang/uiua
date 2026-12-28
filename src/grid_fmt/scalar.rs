@@ -305,7 +305,7 @@ impl GridFmt for crate::Multivector {
     }
 
     fn type_marker(grid: &Grid) -> Option<char> {
-        let f = |ch: &char| *ch == '𝕍' || crate::SUBSCRIPT_DIGITS.contains(&ch);
+        let f = |ch: &char| *ch == '𝕍' || crate::SUBSCRIPT_DIGITS.contains(ch);
         let necessary = !grid.cells().any(f);
         necessary.then_some('𝕍')
     }

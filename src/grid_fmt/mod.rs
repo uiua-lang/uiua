@@ -156,15 +156,15 @@ impl GridFmt for Value {
                     arr.elements()
                         .any(|v| v.0.meta.label.is_some() || val_is_multiline(&v.0))
                 }
-                let multiline = val_is_multiline(self);
+
+                let box_grid_lines = !arr.is_map() && val_is_multiline(self);
+                let borderless_elems = box_grid_lines && arr.rank() > 0 && is_rank_homogenous(arr);
                 arr.fmt_grid(GridFmtParams {
                     depth: params.depth + 1,
                     soa: false,
-                    box_grid_lines: multiline && !arr.is_map(),
-                    borderless_elems: multiline && is_rank_homogenous(arr) && arr.rank() > 0,
-                    borderless_self: params.borderless_elems,
-                    label: params.label,
-                    parent_rank: params.parent_rank,
+                    box_grid_lines,
+                    borderless_elems,
+                    ..params
                 })
             }
         }

@@ -37,6 +37,7 @@ pub struct GridFmtParams {
     /// - Scalar boxes
     /// - Values in a rank-1 map
     /// - Values in a rank-1 column within a struct-of-arrays
+    ///
     /// It is also true inside higher-rank maps and SoAs, but in such cases,
     /// the values are still *arrays of* boxes, so there is no effect at this level of the structure.
     ///

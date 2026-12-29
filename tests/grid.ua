@@ -63,7 +63,6 @@ Unique!(
 | {$a ⇡3 $b ≡𝕍 ⇡3}
 )
 
-# Experimental!
 Unique!(
   map 0 0
 | map ˙ℂ0 0
@@ -223,6 +222,49 @@ $      │     │  20 21 22 23
 $      │     │              ╯
 $                             ┘
 ⍤Snapshot {$foo 1_22_333 $bar +@a°△3_3 $baz °△3_2_4}
+
+# Struct of arrays of grids of boxed scalars
+$ ┌─
+$   a│    b
+$   ─┼─────────
+$   0│┌─
+$    │╷ @a│@b
+$    │  ──┼──
+$    │  ∙2│∙3
+$    │        ┘
+$   1│┌─
+$    │╷ ∙4│∙5
+$    │  ──┼──
+$    │  @g│@h
+$    │        ┘
+$               ┘
+⍤Snapshot {⊓$a$b°⊏} ⍜⊙⊃[⊢⊢|⊣⊣]+@a ≡₀□ °△2_2_2
+
+# Struct of arrays of lists of boxed lists
+$ ┌─
+$   a│               b
+$   ─┼───────────────────────────────
+$   0│{[0 1] [0 1 2] [0 1 2 3]}
+$   1│{[0 1 2] [0 1 2 3] [0 1 2 3 4]}
+$                                     ┘
+⍤Snapshot {⊓$a$b°⊏} ≡(⍚⇡ + ⇡3) [2 3]
+
+# Struct of arrays of boxes
+$ ┌─
+$   a│              b
+$   ─┼──────────────────────────────
+$   0│□[0]
+$   1│ ╭─
+$    │ ╷ 0 1
+$    │□  2 3
+$    │       ╯
+$   2│ ╭─
+$    │ ╷ 0 1 2   9 10 11  18 19 20
+$    │□╷ 3 4 5  12 13 14  21 22 23
+$    │   6 7 8  15 16 17  24 25 26
+$    │                             ╯
+$                                    ┘
+⍤Snapshot {⊓$a$b°⊏} ⍚°△⍚˙↯ ⇡₁3
 
 # "Compressed" string layout rules out SoA formatting for rank-1 text arrays
 $ ┌─

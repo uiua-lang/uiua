@@ -32,10 +32,18 @@ pub(crate) use scalar::CharFmt;
 pub struct GridFmtParams {
     pub(crate) label: bool,
     pub(crate) depth: usize,
-    pub(crate) parent_rank: usize,
-    /// Whether this array is being formatted as one "column" of a "struct of arrays".
-    /// This is the case if all sibling boxes have labels, matching lengths, and no map keys.
-    pub(crate) soa: bool,
+    /// Whether a box should be marked with a □ symbol.
+    /// False only for the elements of an "ordinary" array, and therefore true for:
+    /// - Scalar boxes
+    /// - Values in a rank-1 map
+    /// - Values in a rank-1 column within a struct-of-arrays
+    /// It is also true inside higher-rank maps and SoAs, but in such cases,
+    /// the values are still *arrays of* boxes, so there is no effect at this level of the structure.
+    ///
+    /// Inside an "ordinary" array, the symbol is considered redundant,
+    /// as the parent array's usage of `{}`, `┘┌`, and/or `┼`
+    /// will indicate that the elements are boxes.
+    pub(crate) mark_boxes: bool,
     /// Whether elements of the array should be separated using a visible grid
     /// made of box drawing characters, instead of using whitespace.
     /// This is true for an array of boxes that will be formatted using multiple lines.
@@ -54,8 +62,7 @@ impl Default for GridFmtParams {
         Self {
             label: true,
             depth: 0,
-            parent_rank: 0,
-            soa: false,
+            mark_boxes: true,
             box_grid_lines: false,
             borderless_self: false,
             borderless_elems: false,
@@ -66,11 +73,6 @@ impl Default for GridFmtParams {
 impl GridFmtParams {
     pub(crate) fn with_label(mut self, label: bool) -> Self {
         self.label = label;
-        self
-    }
-
-    pub(crate) fn with_soa(mut self, soa: bool) -> Self {
-        self.soa = soa;
         self
     }
 }
@@ -161,7 +163,7 @@ impl GridFmt for Value {
                 let borderless_elems = box_grid_lines && arr.rank() > 0 && is_rank_homogenous(arr);
                 arr.fmt_grid(GridFmtParams {
                     depth: params.depth + 1,
-                    soa: false,
+                    mark_boxes: true,
                     box_grid_lines,
                     borderless_elems,
                     ..params
@@ -178,22 +180,32 @@ impl GridFmt for Boxed {
 
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
         let mut grid = self.0.fmt_grid(params);
-        // println!(
-        //     "  shape: {}, parent rank: {}, is box: {}",
-        //     self.0.shape,
-        //     params.parent_rank,
-        //     matches!(self.0, Value::Box(_))
-        // );
-        if (params.soa || params.box_grid_lines || params.parent_rank == 0)
-            && (params.soa
-                || params.parent_rank == 0
-                || self.0.shape.is_empty() && !(matches!(self.0, Value::Box(_) | Value::Char(_))))
+
+        let symbol = if params.mark_boxes {
+            // This is a box, and the parent structure (if any)
+            // has not indicated that boxes should not be marked.
+            Primitive::Box.glyph()
+        } else if params.box_grid_lines
+            && self.0.shape.is_empty()
+            && !matches!(self.0, Value::Box(_) | Value::Char(_))
         {
-            let symbol = if params.parent_rank == 0 || params.soa {
-                Primitive::Box.glyph().unwrap()
-            } else {
-                '∙'
-            };
+            // When formatting a multi-line array of boxes,
+            // an actual scalar may be easy to confuse for an array with 1 element,
+            // especially if the borderless style is in effect.
+            //
+            // Characters and nested boxes already get @ and □ to disambiguate,
+            // but other scalars will benefit from this indicator.
+            //
+            // This is technically only necessary when the parent array is rank-homogenous
+            // (accessible here as params.borderless_self),
+            // but it is probably less confusing to use the marker more consistently.
+            Some('∙')
+        } else {
+            // There is already sufficient contextual information
+            // to indicate that this value is a box, so no additional symbol is needed.
+            None
+        };
+        if let Some(symbol) = symbol {
             match grid.len_0() {
                 0 => {}
                 1 => grid.0[0].insert(0, symbol),
@@ -236,14 +248,6 @@ impl GridFmt for Boxed {
 
 impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
     fn fmt_grid(&self, params: GridFmtParams) -> Grid {
-        // println!(
-        //     "shape: {}, box lines: {}, parent rank: {}, max boxed rank: {}, max boxed len: {}",
-        //     self.shape,
-        //     T::box_lines(),
-        //     params.parent_rank,
-        //     params.max_boxed_rank,
-        //     params.max_boxed_len
-        // );
         let mut decor = DecorationParams {
             border: false,
             single_line: true,
@@ -266,10 +270,6 @@ impl<T: GridFmt + ArrayValue> GridFmt for Array<T> {
         let grid = if let Some(pointer) = self.meta.pointer.as_ref() {
             fmt_ffi(pointer)
         } else if let Some(scalar) = self.as_scalar() {
-            let params = GridFmtParams {
-                parent_rank: 0,
-                ..params
-            };
             if self.is_map() {
                 let key = {
                     let mut iter = self.map_kv();
@@ -555,7 +555,7 @@ fn fmt_array<T: ArrayValue>(array: &Array<T>, mut params: GridFmtParams) -> Meta
         return Metagrid::from_scalar(Grid::from_utf32(shape_row(shape, T::SYMBOL)));
     }
 
-    params.parent_rank = rank;
+    params.mark_boxes = false;
     if rank == 0 {
         return Metagrid::from_scalar(data[0].fmt_grid(params));
     }
@@ -708,12 +708,9 @@ fn fmt_empty_map<T: ArrayValue>(array: &Array<T>, keys: &MapKeys) -> Metagrid {
 }
 
 fn fmt_soa(arrays: &[(&EcoString, &Value)]) -> Metagrid {
-    let column_params = GridFmtParams::default().with_soa(true);
-
     let mut metagrid = arrays
         .iter()
-        .map(|a| a.1)
-        .map(|a| val_as_arr!(a, |a| fmt_soa_column(a, column_params)))
+        .map(|(_, a)| val_as_arr!(a, fmt_soa_column))
         .reduce(Metagrid::join_1)
         .unwrap_or_default();
 
@@ -756,7 +753,11 @@ fn fmt_soa(arrays: &[(&EcoString, &Value)]) -> Metagrid {
     metagrid
 }
 
-fn fmt_soa_column<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Metagrid {
+fn fmt_soa_column<T: ArrayValue>(array: &Array<T>) -> Metagrid
+where
+    Value: From<Array<T>>,
+{
+    let params = GridFmtParams::default();
     match array.rank() {
         0 => Metagrid::new(), // unreachable
         1 => {
@@ -765,7 +766,7 @@ fn fmt_soa_column<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Met
             metagrid.align_cells(|_| T::ALIGNMENT);
             metagrid
         }
-        2 if !T::COMPRESS_LIST_GRID => {
+        2 if !T::COMPRESS_LIST_GRID && !T::BOX_LINES => {
             // One grid per value
             let mut initial_metagrid = Metagrid::new();
             for val_row in array.row_slices() {
@@ -794,7 +795,7 @@ fn fmt_soa_column<T: ArrayValue>(array: &Array<T>, params: GridFmtParams) -> Met
         _ => {
             let mut metagrid = Metagrid::new();
             for sub_array in array.rows() {
-                metagrid.push(vec![sub_array.fmt_grid(params)]);
+                metagrid.push(vec![Value::from(sub_array).fmt_grid(params)]);
             }
             metagrid.align_cells(|_| ElemAlign::Left);
             metagrid

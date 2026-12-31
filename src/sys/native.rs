@@ -1485,7 +1485,7 @@ fn format_stack_lines(stack_lines: &[Vec<Value>], color: bool) -> impl Iterator<
             let mut groups = Vec::new();
             let mut curr_width = 2;
             let mut curr_group = Vec::new();
-            for val in line {
+            for val in line.iter().rev() {
                 let mut grid = val.fmt_grid(params);
                 grid.fit_to_terminal(&val.shape, max_width.saturating_sub(4).max(4));
                 assert!(grid.is_rectangular());

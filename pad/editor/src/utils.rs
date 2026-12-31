@@ -383,7 +383,9 @@ pub fn update_ctrl(event: &Event) {
     document()
         .body()
         .unwrap()
-        .set_class_name(if os_ctrl(event) { "ctrl-pressed" } else { "" });
+        .class_list()
+        .toggle_with_force("ctrl-pressed", os_ctrl(event))
+        .unwrap();
 }
 
 fn build_code_lines(code: &str, hidden: &str) -> CodeLines {
@@ -1621,6 +1623,9 @@ pub fn very_gay() -> bool {
 pub fn at_least_a_little_gay() -> bool {
     get_gayness() >= Gayness::Ally || get_april_fools()
 }
+pub fn very_gray() -> bool {
+    get_gayness() == Gayness::Gray && !get_april_fools()
+}
 pub fn its_called_weewuh() -> bool {
     get_april_fools()
 }
@@ -1711,18 +1716,14 @@ fn update_style() {
     ));
     document().head().unwrap().append_child(&new_style).unwrap();
 
-    let color_brackets = get_color_brackets();
-    let syntax_classes = match get_gayness() {
-        Gayness::Gray => "",
-        Gayness::None => "syntax-color",
-        Gayness::Ally => "syntax-color syntax-ally",
-        Gayness::VeryGay => "syntax-color syntax-ally syntax-gay",
-    };
-
     let class_list = document().body().unwrap().class_list();
-    class_list.set_value(syntax_classes);
-    if color_brackets {
-        class_list.add_1("syntax-color-brackets").unwrap();
+    for (tag, cond) in [
+        ("syntax-color", !very_gray()),
+        ("syntax-ally", at_least_a_little_gay()),
+        ("syntax-gay", very_gay()),
+        ("syntax-color-brackets", get_color_brackets()),
+    ] {
+        class_list.toggle_with_force(tag, cond).unwrap();
     }
 }
 

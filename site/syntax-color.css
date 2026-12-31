@@ -1,0 +1,263 @@
+/*
+ * The specialized flags from Ally mode (∩, ∩ₙ, ⍉, ⍉ₙ, ⊟ₙ, ⟜⊸)
+ * take precedence over the more generic flags provided by Very Gay mode.
+ */
+@layer gray, color, gay, ally;
+
+body.syntax-ally .primitive:is(
+    .transpose,
+    .both,
+    .couple:not(.dyadic, .triadic),
+    .on:has(+ .by),
+    .on + .by
+),
+body.syntax-gay .code-font:not(.function.stack):is(
+    .monadic,
+    .dyadic,
+    .couple.triadic,
+    .random,
+    .literal,
+    .constant,
+    .comment
+),
+.code-font.pride-flag {
+    background-clip: text;
+    -webkit-background-clip: text;
+    -moz-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    -moz-text-fill-color: transparent;
+
+    background-size: var(--text-flag-bg-size, 100%);
+    -webkit-text-stroke: var(
+        --text-stroke,
+        0.01em light-dark(
+            var(--stroke-light, #000),
+            var(--stroke-dark, #fff8)
+        )
+    );
+}
+
+.pride-flag {
+    &.trans     { background-image: var(--flag-trans);       }
+    &.transfem  { background-image: var(--flag-transfem);    }
+    &.transmasc { background-image: var(--flag-transmasc);   }
+    &.bi        { background-image: var(--flag-bi);          }
+    &.pan       { background-image: var(--flag-pan);         }
+    &.rainbow   { background-image: var(--flag-rainbow);     }
+    &.gay       { background-image: var(--flag-gay);         }
+    &.ace       { background-image: var(--flag-ace);         }
+    &.aro       { background-image: var(--flag-aro);         }
+    &.aroace    { background-image: var(--flag-aroace);      }
+    &.nb        { background-image: var(--flag-nb-vertical); }
+    &.fluid     { background-image: var(--flag-fluid);       }
+    &.queer     { background-image: var(--flag-queer);       }
+    &.lesbian   { background-image: var(--flag-lesbian);     }
+    &.agender   { background-image: var(--flag-agender);     }
+    &.caution   { background-image: var(--flag-caution);     }
+    &.poly      { background-image: var(--flag-poly);        }
+
+    /*
+     * These overrides need to be duplicated for each
+     * semantic-selector usage of the respective flag.
+     */
+    &.trans,
+    &.transfem,
+    &.transmasc,
+    &.pan,
+    &.rainbow,
+    &.queer {
+        --stroke-dark: transparent;
+    }
+    &.poly {
+        --stroke-dark: #fff;
+    }
+    &.bi {
+        --stroke-light: transparent;
+    }
+}
+
+@layer gray {
+    .code-font {
+        &.comment {
+            color: #888;
+        }
+        &.strand {
+            color: light-dark(#0008, #fff8);
+        }
+        &.private-binding {
+            opacity: 0.6;
+        }
+    }
+
+    .value-hint {
+        color: #8888;
+    }
+
+    .line-numbers {
+        color: light-dark(#bcc9ca, #3f4b5d);
+    }
+}
+
+@layer color {
+    body.syntax-color .code-font {
+        &.function {
+            &.noadic { color: #ed5e6a; }
+            &.monadic { color: #95d16a; }
+            &.dyadic { color: #54b0fc; }
+            &.triadic { color: #8078f1; }
+            &.tetradic { color: #f590c8; }
+            &.pentadic { color: #f870a0; }
+            &.hexadic,
+            &.polyadic { color: #ff5080; }
+            &.stack {
+                color: light-dark(#344, #d1daec);
+            }
+        }
+        &.module {
+            color: #d7be8c;
+        }
+        &.modifier {
+            color: #40f0a0;
+            &.monadic { color: #f0c36f; }
+            &.dyadic { color: #cc6be9; }
+        }
+        &.constant,
+        &.literal {
+            &.number { color: #f08050; }
+            &.string,
+            &.character {
+                color: light-dark(#1c9, #20f9fc);
+            }
+        }
+    }
+
+    body.syntax-color.syntax-color-brackets .code-font.bracket {
+        &.depth-1 { color: light-dark(#055, #bff); }
+        &.depth-2 { color: light-dark(#505, #fbf); }
+        &.depth-3 { color: light-dark(#550, #ffb); }
+    }
+}
+
+@layer ally {
+    body.syntax-ally .code-font {
+        &.transpose {
+            background-image: var(--flag-trans);
+            --stroke-dark: transparent;
+
+            &[data-subscript]:not([data-subscript="0"], [data-subscript^="-"]) {
+                background-image: var(--flag-transfem);
+            }
+            &[data-subscript^="-"] {
+                background-image: var(--flag-transmasc);
+            }
+        }
+
+        &.both {
+            &[data-subscript]:not([data-subscript="0"], [data-subscript="1"], [data-subscript="2"]) {
+                background-image: var(--flag-pan);
+                --stroke-dark: transparent;
+            }
+            &[data-subscript="0"] {
+                background-image: var(--flag-ace);
+            }
+            &[data-subscript="1"] {
+                background-image: var(--flag-demi);
+                --text-flag-bg-size: 100% 100%;
+            }
+            &[data-subscript="2"],
+            &:not([data-subscript]) {
+                background-image: var(--flag-bi);
+                --stroke-light: transparent;
+            }
+        }
+
+        &.couple {
+            &.noadic {
+                background-image: var(--flag-aroace);
+            }
+            &.monadic {
+                background-image: var(--flag-aro);
+            }
+            &.tetradic,
+            &.pentadic,
+            &.hexadic,
+            &.polyadic {
+                background-image: var(--flag-poly);
+                --stroke-dark: #fff;
+            }
+        }
+
+        &.on:has(+ .by),
+        &.on + .by {
+            &.on {
+                background-position-x: left;
+            }
+            &.by {
+                background-position-x: right;
+            }
+            background-image: var(--flag-nb-diagonal);
+            --text-flag-bg-size: 200% 100%;
+        }
+    }
+}
+
+@layer gay {
+    body.syntax-gay .code-font {
+        &.function {
+            &.monadic {
+                background-image: var(--flag-ace-monadic);
+            }
+            &.monadic.pervasive {
+                background-image: var(--flag-aro-monadic);
+            }
+            &.dyadic {
+                background-image: var(--flag-gay-dyadic);
+            }
+            &.couple.triadic {
+                background-image: var(--flag-poly);
+                --stroke-dark: #fff;
+            }
+            &.random {
+                background-image: var(--gradient-random);
+                animation: animate-random 1s linear infinite;
+                --text-stroke: none;
+                --text-flag-bg-size: 700% 100%;
+            }
+            &.stack {
+                background-image: revert-layer;
+            }
+        }
+        &.modifier {
+            &.monadic {
+                background-image: var(--flag-pan-monadic);
+                --stroke-dark: transparent;
+            }
+            &.dyadic {
+                background-image: var(--flag-fluid-dyadic);
+            }
+            &.both {
+                --stroke-dark: revert-layer;
+            }
+        }
+        &.literal,
+        &.constant {
+            &.character,
+            &.string {
+                background-image: var(--gradient-rainbow);
+                --text-stroke: none;
+            }
+            &.number {
+                background-image: var(--flag-lesbian-number);
+            }
+        }
+        &.comment {
+            background-image: var(--gradient-gray);
+            --text-stroke: none;
+        }
+    }
+
+    @keyframes animate-random {
+        0% { background-position: 0% 0%; }
+        100% { background-position: 100% 0%; }
+    }
+}

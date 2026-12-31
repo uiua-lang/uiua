@@ -412,7 +412,7 @@ fn node_view<'a>(node: &'a AstNode<'a>, state: &mut State) -> AnyView {
 #[cfg(test)]
 fn node_html<'a>(node: &'a AstNode<'a>) -> String {
     use uiua::{Compiler, PrimDoc, SafeSys, Uiua, UiuaErrorKind, Value};
-    use uiua_editor::prim_class;
+    use uiua_editor::prim_classes;
 
     use crate::prim_html;
 
@@ -484,7 +484,7 @@ fn node_html<'a>(node: &'a AstNode<'a>) -> String {
                 })
                 .unwrap_or(&text);
             if let Some(prim) = Primitive::from_name(name).or_else(|| Primitive::from_name(&text)) {
-                let symbol_class = format!("prim-glyph {}", prim_class(prim));
+                let symbol_class = format!("prim-glyph {}", prim_classes(prim, None).join(" "));
                 let symbol = prim.to_string();
                 let name = if symbol != prim.name() {
                     format!(" {}", prim.name())

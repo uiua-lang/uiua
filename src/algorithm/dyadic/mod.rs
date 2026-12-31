@@ -693,7 +693,7 @@ impl Value {
         if count < 0.0 {
             return Err(env.error(format!(
                 "Count must be non-negative, but it is {}",
-                count.grid_string(false)
+                count.grid_string()
             )));
         }
         val_as_arr!(target, |arr| arr
@@ -2101,7 +2101,7 @@ impl<T: RealArrayValue + GridFmt> Array<T> {
             return Err(env.error("Base cannot be infinite"));
         }
         if let Some(n) = self.data.iter().find(|n| n.to_f64().is_infinite()) {
-            return Err(env.error(format!("Cannot take base of {}", n.grid_string(false))));
+            return Err(env.error(format!("Cannot take base of {}", n.grid_string())));
         }
 
         Ok(if base >= 0.0 {
@@ -2161,7 +2161,7 @@ impl<T: RealArrayValue + GridFmt> Array<T> {
             validate_base(base, env)?;
         }
         if let Some(n) = self.data.iter().find(|n| n.to_f64().is_infinite()) {
-            return Err(env.error(format!("Cannot take base of {}", n.grid_string(false))));
+            return Err(env.error(format!("Cannot take base of {}", n.grid_string())));
         }
 
         let fill_digits = if let Some(fill) = fill {

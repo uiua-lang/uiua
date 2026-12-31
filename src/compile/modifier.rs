@@ -6,7 +6,7 @@ use algebra::{derivative, integral};
 use invert::InversionError;
 use pre_eval::PreEvalMode;
 
-use crate::{SubNumOrVar, algorithm::map::MapParam, grid_fmt::GridFmt};
+use crate::{SubNumOrVar, algorithm::map::MapParam};
 
 const MAX_COMPTIME_DEPTH: usize = if cfg!(debug_assertions) { 5 } else { 20 };
 

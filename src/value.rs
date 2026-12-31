@@ -1043,20 +1043,12 @@ impl Value {
             Value::Num(nums) => {
                 let n = nums.data[0];
                 T::from_f64(n).map_err(|e| {
-                    ctx.error(format!(
-                        "{requirement}, but {} is {e}",
-                        n.grid_string(false)
-                    ))
+                    ctx.error(format!("{requirement}, but {} is {e}", n.grid_string()))
                 })?
             }
             Value::Byte(bytes) => {
                 let n = bytes.data[0];
-                T::from_u8(n).map_err(|e| {
-                    ctx.error(format!(
-                        "{requirement}, but {} is {e}",
-                        n.grid_string(false)
-                    ))
-                })?
+                T::from_u8(n).map_err(|e| ctx.error(format!("{requirement}, but {n} is {e}")))?
             }
             value => {
                 return Err(ctx.error(format!("{requirement}, but it is a {}", value.type_name())));
@@ -1077,10 +1069,7 @@ impl Value {
                 let mut result = Vec::with_capacity(nums.row_count());
                 for &num in &nums.data {
                     result.push(T::from_f64(num).map_err(|e| {
-                        ctx.error(format!(
-                            "{requirement}, but {} is {e}",
-                            num.grid_string(false)
-                        ))
+                        ctx.error(format!("{requirement}, but {} is {e}", num.grid_string()))
                     })?);
                 }
                 result
@@ -1128,7 +1117,7 @@ impl Value {
             n /= 10f64.powi(power);
             return Err(env.error(format!(
                 "{requirement}, but {}e{power} is too large",
-                n.grid_string(false)
+                n.grid_string()
             )));
         }
         self.as_number_array(env, requirement)
@@ -1143,10 +1132,7 @@ impl Value {
                 let mut result = EcoVec::with_capacity(nums.element_count());
                 for &num in &nums.data {
                     result.push(T::from_f64(num).map_err(|e| {
-                        env.error(format!(
-                            "{requirement}, but {} is {e}",
-                            num.grid_string(false)
-                        ))
+                        env.error(format!("{requirement}, but {} is {e}", num.grid_string()))
                     })?);
                 }
                 Array::new(self.shape.clone(), result)

@@ -102,12 +102,12 @@ impl Value {
                         } else if n.fract().is_nan() {
                             return Err(env.error(format!(
                                 "{} cannot be used as an index without a fill",
-                                n.grid_string(false)
+                                n.grid_string()
                             )));
                         } else {
                             return Err(env.error(format!(
                                 "Index must be an array of integers, but {} is not an integer",
-                                n.grid_string(false)
+                                n.grid_string()
                             )));
                         }
                     } else {

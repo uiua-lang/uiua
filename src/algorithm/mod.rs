@@ -122,10 +122,9 @@ impl fmt::Display for SizeError {
         write!(
             f,
             "Array of {} {}-byte elements would be too large ({} MB)",
-            self.elements.grid_string(false),
+            self.elements.grid_string(),
             self.elem_size,
-            ((self.elements * self.elem_size as f64 * 1e-6 * 1e3).round() * 1e-3)
-                .grid_string(false)
+            ((self.elements * self.elem_size as f64 * 1e-6 * 1e3).round() * 1e-3).grid_string()
         )
     }
 }

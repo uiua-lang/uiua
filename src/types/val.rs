@@ -361,14 +361,14 @@ impl From<DynShape> for TypeVal {
 impl fmt::Display for TypeVal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TypeVal::Num(n) => write!(f, "{}", n.grid_string(false)),
+            TypeVal::Num(n) => write!(f, "{}", n.grid_string()),
             TypeVal::NumList(list) => {
                 write!(f, "[")?;
                 for (i, n) in list.iter().enumerate() {
                     if i > 0 {
                         write!(f, " ")?;
                     }
-                    write!(f, "{}", n.grid_string(false))?;
+                    write!(f, "{}", n.grid_string())?;
                 }
                 write!(f, "]")
             }

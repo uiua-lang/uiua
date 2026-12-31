@@ -92,10 +92,9 @@ fn tuple1(f: SigNode, side: Option<SubSide>, env: &mut Uiua) -> UiuaResult {
                     return Err(env.error("Combinatorial explosion"));
                 }
                 if count > usize::MAX as f64 {
-                    return Err(env.error(format!(
-                        "{} tuples would be too many",
-                        count.grid_string(false)
-                    )));
+                    return Err(
+                        env.error(format!("{} tuples would be too many", count.grid_string()))
+                    );
                 }
                 let count = count as usize;
                 let mut rows = Vec::new();
@@ -411,7 +410,7 @@ impl<T: ArrayValue> Array<T> {
         if combinations > usize::MAX as f64 {
             return Err(env.error(format!(
                 "{} combinations would be too many",
-                combinations.grid_string(false)
+                combinations.grid_string()
             )));
         }
         shape[0] = combinations.round() as usize;
@@ -535,7 +534,7 @@ impl<T: ArrayValue> Array<T> {
         if permutations > usize::MAX as f64 {
             return Err(env.error(format!(
                 "{} permutations would be too many",
-                permutations.grid_string(false)
+                permutations.grid_string()
             )));
         }
         shape[0] = permutations.round() as usize;
@@ -584,7 +583,7 @@ impl<T: ArrayValue> Array<T> {
         if permutations > usize::MAX as f64 {
             return Err(env.error(format!(
                 "{} permutations would be too many",
-                permutations.grid_string(false)
+                permutations.grid_string()
             )));
         }
         let mut shape = self.shape.clone();

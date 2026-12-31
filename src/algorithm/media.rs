@@ -1841,13 +1841,13 @@ fn layout_text_impl(
                 if w < 0.0 || w.is_nan() {
                     return Err(env.error(format!(
                         "Canvas width must be a non-negative number, but it is {}",
-                        w.grid_string(false)
+                        w.grid_string()
                     )));
                 }
                 if h < 0.0 || h.is_nan() {
                     return Err(env.error(format!(
                         "Canvas height must be a non-negative number, but it is {}",
-                        h.grid_string(false)
+                        h.grid_string()
                     )));
                 }
                 if !w.is_infinite() {

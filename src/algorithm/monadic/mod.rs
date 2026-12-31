@@ -1782,14 +1782,14 @@ impl<T: RealArrayValue> Array<T> {
             if !n.is_int() {
                 return Err(env.error(format!(
                     "Array must be a list of integers, but {} is not an integer",
-                    n.grid_string(false)
+                    n.grid_string()
                 )));
             }
             let n = n.to_f64();
             if n.abs() > u128::MAX as f64 {
                 return Err(env.error(format!(
                     "{} is too large for the {} algorithm",
-                    n.grid_string(false),
+                    n.grid_string(),
                     Primitive::Bits.format()
                 )));
             }
@@ -1872,7 +1872,7 @@ where
             if !n.is_int() {
                 return Err(env.error(format!(
                     "Array must be a list of integers, but {} is not an integer",
-                    n.grid_string(false)
+                    n.grid_string()
                 )));
             }
         }
@@ -2448,19 +2448,19 @@ fn check_number(x: f64, env: &Uiua, upper_bound: f64) -> UiuaResult {
     if x <= 0.0 {
         return Err(env.error(format!(
             "Cannot get primes of non-positive number {}",
-            x.grid_string(true)
+            x.grid_string()
         )));
     }
     if x.fract() != 0.0 {
         return Err(env.error(format!(
             "Cannot get primes of non-integer number {}",
-            x.grid_string(true)
+            x.grid_string()
         )));
     }
     if x > upper_bound {
         return Err(env.error(format!(
             "Cannot get primes of {} because it is too large",
-            x.grid_string(true)
+            x.grid_string()
         )));
     }
     Ok(())
@@ -3173,15 +3173,14 @@ impl Value {
         let mut new_data = eco_vec![0.0; size];
         let slice = new_data.make_mut();
         for (i, &n) in arr.data.iter().enumerate() {
-            let dur = time::Duration::checked_seconds_f64(n).ok_or_else(|| {
-                env.error(format!("{} is not a valid time", n.grid_string(false)))
-            })?;
+            let dur = time::Duration::checked_seconds_f64(n)
+                .ok_or_else(|| env.error(format!("{} is not a valid time", n.grid_string())))?;
             let dt = if n >= 0.0 {
                 OffsetDateTime::UNIX_EPOCH.checked_add(dur)
             } else {
                 OffsetDateTime::UNIX_EPOCH.checked_sub(dur)
             }
-            .ok_or_else(|| env.error(format!("{} is not a valid time", n.grid_string(false))))?;
+            .ok_or_else(|| env.error(format!("{} is not a valid time", n.grid_string())))?;
             slice[i * 6] = dt.year() as f64;
             slice[i * 6 + 1] = dt.month() as u8 as f64;
             slice[i * 6 + 2] = dt.day() as f64;

@@ -36,14 +36,14 @@ pub enum Summary {
 
 impl Summary {
     pub fn range_mean<T: GridFmt, U: GridFmt>(range: (T, T), mean: U) -> Self {
-        let range = (range.0.grid_string(false), range.1.grid_string(false));
-        let mean = mean.grid_string(false);
+        let range = (range.0.grid_string(), range.1.grid_string());
+        let mean = mean.grid_string();
         Self::RangeMean { range, mean }
     }
 
     pub fn range_mean_with_nans(range: (f64, f64), mean: f64, nan_count: usize) -> Self {
-        let range = (range.0.grid_string(false), range.1.grid_string(false));
-        let mean = mean.grid_string(false);
+        let range = (range.0.grid_string(), range.1.grid_string());
+        let mean = mean.grid_string();
         if let Some(nan_count) = NonZero::new(nan_count) {
             Self::RangeMeanWithNans {
                 range,
@@ -86,13 +86,13 @@ impl Summary {
         pairs.sort_unstable_by(|a, b| T::array_cmp(&a.0, &b.0));
 
         if let [(val, _)] = &pairs[..] {
-            return Some(Self::All(val.grid_string(false)));
+            return Some(Self::All(val.grid_string()));
         }
 
         let mean = T::multiset_mean(&pairs);
         let pairs = pairs
             .into_iter()
-            .map(|(val, count)| (val.grid_string(false), count))
+            .map(|(val, count)| (val.grid_string(), count))
             .collect();
 
         Some(Self::Multiset { pairs, mean })
@@ -360,7 +360,7 @@ impl Summarize for u8 {
             let proportion = count as f64 / total;
             mu += proportion * val as f64;
         }
-        Some(round_sig_dec(mu, 4).grid_string(false))
+        Some(round_sig_dec(mu, 4).grid_string())
     }
 }
 
@@ -392,7 +392,7 @@ impl Summarize for f64 {
                 mu += proportion * val;
             }
         }
-        Some(round_sig_dec(mu, 4).grid_string(false))
+        Some(round_sig_dec(mu, 4).grid_string())
     }
 }
 
@@ -435,7 +435,7 @@ impl Summarize for Complex {
         }
         mu.re = round_sig_dec(mu.re, 3);
         mu.im = round_sig_dec(mu.im, 3);
-        Some(mu.grid_string(false))
+        Some(mu.grid_string())
     }
 }
 
@@ -467,7 +467,7 @@ impl Summarize for crate::Multivector {
             min_mag = min_mag.min(mag);
             max_mag = max_mag.max(mag);
         }
-        let range = (min_mag.grid_string(false), max_mag.grid_string(false));
+        let range = (min_mag.grid_string(), max_mag.grid_string());
         Some(Summary::Multivectors {
             dims,
             grades,

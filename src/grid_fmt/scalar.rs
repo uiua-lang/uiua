@@ -11,7 +11,7 @@ use std::fmt::Write;
 impl GridFmt for u8 {
     const ALIGNMENT: ElemAlign = ElemAlign::Right;
 
-    fn grid_string(&self, _label: bool) -> String {
+    fn grid_string(&self) -> String {
         self.to_string()
     }
 
@@ -28,7 +28,7 @@ impl GridFmt for u8 {
 impl GridFmt for f64 {
     const ALIGNMENT: ElemAlign = ElemAlign::DelimOrRight(&['.']);
 
-    fn grid_string(&self, _label: bool) -> String {
+    fn grid_string(&self) -> String {
         let positive = self.abs();
         let minus = if self.is_sign_negative() { "¯" } else { "" };
         if let Ok(math_const) = MathConstant::try_from(*self) {
@@ -48,7 +48,7 @@ impl GridFmt for f64 {
     }
 
     fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
-        Grid::from_utf8(&self.grid_string(false))
+        Grid::from_utf8(&self.grid_string())
     }
 }
 
@@ -221,36 +221,42 @@ fn abbreviate_consecutive_fract_digits(s: &mut String) {
 }
 
 impl GridFmt for Complex {
-    const EMPTY_LIST_INNER: &'static str = "ℂ";
+    const EMPTY_LIST: &'static str = "[ℂ]";
 
-    fn grid_string(&self, label: bool) -> String {
+    fn grid_string(&self) -> String {
         if self.im.abs() == 0.0 {
-            self.re.grid_string(label)
+            self.re.grid_string()
         } else if self.re.abs() == 0.0 {
             if self.im == 1.0 {
                 "i".into()
             } else if self.im == -1.0 {
                 "¯i".into()
             } else {
-                self.im.grid_string(label) + "i"
+                self.im.grid_string() + "i"
             }
         } else {
-            let mut buf = self.re.grid_string(label);
+            let mut buf = self.re.grid_string();
             buf += if self.im < 0.0 { "-" } else { "+" };
             if self.im.abs() != 1.0 {
-                buf += &*self.im.abs().grid_string(label);
+                buf += &*self.im.abs().grid_string();
             }
             buf + "i"
         }
     }
 
-    fn fmt_grid(&self, params: GridFmtParams) -> Grid {
-        Grid::from_utf8(&self.grid_string(params.label))
+    fn fmt_grid(&self, _params: GridFmtParams) -> Grid {
+        Grid::from_utf8(&self.grid_string())
+    }
+
+    fn type_marker(grid: &Grid) -> Option<char> {
+        let necessary = !grid.cells().any(|&ch| "ℂi".contains(ch));
+        necessary.then_some('ℂ')
     }
 }
 
 #[cfg(feature = "ga")]
 impl GridFmt for crate::Multivector {
+    const EMPTY_LIST: &'static str = "𝕍 []";
     const LIST_SAME_LINE: bool = false;
     /// Multivectors start at 2 horizontal spaces between array elements
     /// because an individual pretty-printed multivector
@@ -297,17 +303,23 @@ impl GridFmt for crate::Multivector {
         }
         Grid::from_utf32(s)
     }
+
+    fn type_marker(grid: &Grid) -> Option<char> {
+        let f = |ch: &char| *ch == '𝕍' || crate::SUBSCRIPT_DIGITS.contains(ch);
+        let necessary = !grid.cells().any(f);
+        necessary.then_some('𝕍')
+    }
 }
 
 impl GridFmt for char {
-    const FORMAT_DELIMS: (&'static str, &'static str) = ("", "");
     /// Text arrays start at 0 separation because their "compressed" format means
     /// that columns only need separation starting with rank 3.
     const SEPARATION: usize = 0;
-    const GRID_FMT_DELIMS: (char, char) = ('"', '"');
+    const EMPTY_LIST: &'static str = "\"\"";
     const COMPRESS_LIST_GRID: bool = true;
+    const DISPLAY_LIST_TRANSPARENT: bool = true;
 
-    fn grid_string(&self, _label: bool) -> String {
+    fn grid_string(&self) -> String {
         let mut buf = String::from('@');
         buf += CharFmt::new(*self, true, true);
         buf
